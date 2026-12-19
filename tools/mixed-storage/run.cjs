@@ -17,6 +17,7 @@ const entries = Array.from({length:n},(_,i)=>({id:'beyondemc:priced_'+i,emc:i+1}
 fs.writeFileSync(dir+'/config/ProjectE/custom_emc.json', JSON.stringify({entries}))
 const log=fs.createWriteStream(dir+'/mixed.log')
 const args=['runServer','-PtestN='+n,'--offline','--console=plain','-Pisolated','-PwithCreate','-PtestLimit='+limit,'-I','tools/mixed-storage/test.gradle']
+if(process.env.BEYONDEMC_STORAGE_TEST==='1') args.push('-PstorageTest')
 if(variant==='modern') args.push('-Pmodern')
 const child=spawn('cmd.exe',['/d','/c','tools\\gradlew-here.cmd',...args],{windowsHide:true})
 let started=false,ended=false,passed=false

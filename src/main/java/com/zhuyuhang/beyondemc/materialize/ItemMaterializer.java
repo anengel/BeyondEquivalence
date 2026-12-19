@@ -390,25 +390,50 @@ public final class ItemMaterializer {
     }
 
     // 服务端刷新线程复用排序与键，余额和实物数量始终从当前网络读取。
-    private record Candidate(ItemInfo info, ItemStackKey key, long price, boolean pinned, String id) {}
-    private static final Map<DimensionsNet,List<Candidate>> ORDER = new java.util.WeakHashMap<>();
+    private record Candidate(ItemInfo info, ItemStackKey key, long price, boolean pinned, String id, int ordinal) {}
+    private static final Map<DimensionsNet,java.util.NavigableSet<Candidate>> ORDER = new java.util.WeakHashMap<>();
+    private static final java.util.Comparator<Candidate> BY_PRIORITY =
+            java.util.Comparator.comparing(Candidate::pinned).reversed()
+                    .thenComparingLong(Candidate::price).thenComparing(Candidate::id)
+                    .thenComparing(row -> row.info.toString())
+                    .thenComparingInt(Candidate::ordinal); // 组件文本相同也不能丢失第二个变体。
 
     public static void invalidate(DimensionsNet net) { ORDER.remove(net); }
 
-    private static List<Candidate> order(DimensionsNet net) {
-        var data = com.zhuyuhang.beyondemc.network.NetworkData.of(net);
-        var result = new java.util.ArrayList<Candidate>();
-        for (ItemInfo info : NetKnowledgeStore.snapshot(net)) {
-            long price = buyPrice(info);
-            if (price <= 0) continue;
-            var key = new ItemStackKey(info.createStack());
-            String id = BuiltInRegistries.ITEM.getKey(key.getSource()).toString();
-            result.add(new Candidate(info,key,price,data.pinned(id),id));
-        }
-        result.sort(java.util.Comparator.comparing(Candidate::pinned).reversed()
-                .thenComparingLong(Candidate::price).thenComparing(Candidate::id)
-                .thenComparing(row -> row.info.toString()));
+    // 学习在服务端主线程提交。未打开过的网络继续延迟建表。
+    public static void learned(DimensionsNet net, ItemInfo info) {
+        var order = ORDER.get(net);
+        if (order != null) addCandidate(net,order,info);
+    }
+
+    private static void addCandidate(DimensionsNet net, Set<Candidate> order, ItemInfo info) {
+        long price = buyPrice(info);
+        if (price <= 0) return;
+        var key = new ItemStackKey(info.createStack());
+        String id = BuiltInRegistries.ITEM.getKey(key.getSource()).toString();
+        order.add(new Candidate(info,key,price,
+                com.zhuyuhang.beyondemc.network.NetworkData.of(net).pinned(id),id,order.size()));
+    }
+
+    private static java.util.NavigableSet<Candidate> order(DimensionsNet net) {
+        var result = new java.util.TreeSet<>(BY_PRIORITY);
+        for (ItemInfo info : NetKnowledgeStore.snapshot(net)) addCandidate(net,result,info);
         return result;
+    }
+
+    // 向外部存储按需报告优先清单。与真实库存分开，绝不写回 BD 快照。
+    public static void offers(DimensionsNet net,com.zhuyuhang.beyondemc.network.Device device,
+                              java.util.function.ObjLongConsumer<ItemStackKey> add) {
+        if(net==null || !EmcAvailability.isReady()) return;
+        var data=com.zhuyuhang.beyondemc.network.NetworkData.of(net);
+        if(!data.displays(device) || !data.allows(device) || data.priorities().isEmpty()) return;
+        try(var scope=device.enter()) {
+            for(var row:ORDER.computeIfAbsent(net,ItemMaterializer::order)) {
+                if(!row.pinned) break;
+                long n=MaterializeQuote.externalDeliverable(net,row.info,Long.MAX_VALUE);
+                if(n>0) add.accept(row.key,n);
+            }
+        }
     }
 
     /** 观测量：累计 refresh 次数（诊断用）。 */

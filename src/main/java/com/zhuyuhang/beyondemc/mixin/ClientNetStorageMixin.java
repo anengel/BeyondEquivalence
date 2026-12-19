@@ -22,20 +22,29 @@ public abstract class ClientNetStorageMixin {
     @Shadow @Final private Set<IStackKey<?>> pendingCache;
     @Shadow private boolean mustUpdateAllFromSource;
     @Unique private boolean beyondemc$all;
+    @Unique private boolean beyondemc$balance;
+    @Unique private final java.util.Map<ItemInfo, VirtualEntryProvider.Match>
+            beyondemc$matches = new java.util.LinkedHashMap<>();
     @Unique private final Set<ItemInfo> beyondemc$delta = new java.util.HashSet<>();
 
     @Inject(method="resolvePendingOrAllUpdate",at=@At("HEAD"),require=1)
     private void beyondemc$capture(boolean amountsOnly, CallbackInfo ci) {
         beyondemc$delta.clear();
-        beyondemc$all = mustUpdateAllFromSource || pendingCache.contains(EmcStackKey.INSTANCE);
+        beyondemc$all = mustUpdateAllFromSource;
+        beyondemc$balance = pendingCache.contains(EmcStackKey.INSTANCE);
         if (!beyondemc$all) for (var key:pendingCache) {
             if (key instanceof EmcItemKey offer) beyondemc$delta.add(offer.info());
             else if (key instanceof ItemStackKey item) beyondemc$delta.add(ItemInfo.fromStack(item.getReadOnlyStack()));
         }
     }
 
+    @Inject(method="updateViewFromStorage",at=@At("HEAD"),require=1)
+    private void beyondemc$filterReset(boolean onlyAmountUpdate,CallbackInfo ci) {
+        beyondemc$all=true;
+    }
+
     @Inject(method = "resolvePendingOrAllUpdate", at = @At("RETURN"), require = 1)
     private void beyondemc$updateOffers(boolean onlyAmountUpdate, CallbackInfo ci) {
-        VirtualEntryProvider.inject((ClientNetStorage) (Object) this, onlyAmountUpdate, beyondemc$all, beyondemc$delta);
+        VirtualEntryProvider.inject((ClientNetStorage) (Object) this, onlyAmountUpdate, beyondemc$all, beyondemc$delta, beyondemc$balance, beyondemc$matches);
     }
 }

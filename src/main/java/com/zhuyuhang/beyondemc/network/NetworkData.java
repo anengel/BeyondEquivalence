@@ -21,6 +21,30 @@ public final class NetworkData {
     }
     private final Set<String> pins = new LinkedHashSet<>();
     private final Map<String,Long> rules = new HashMap<>();
+    private final EnumSet<Device> blocked=EnumSet.noneOf(Device.class);
+    private final EnumSet<Device> display=EnumSet.noneOf(Device.class);
+    private long revision;
+    public long revision() { return revision; }
+    public boolean allows(Device device) { return !blocked.contains(device); }
+    public boolean displays(Device device) { return display.contains(device); }
+    public Set<String> priorities() { return Collections.unmodifiableSet(pins); }
+
+    // 仅在服务端通过权限验证后或客户端收到权威差量后调用。
+    public boolean update(int action,String id,long amount) {
+        if (action==PanelAction.RESERVE && amount>=0 && amount!=reserve) setReserve(amount);
+        else if (action==PanelAction.KEEP && amount>=-1 && keep(id)!=amount) setKeep(id,amount);
+        else if (action==PanelAction.PIN && pinned(id)!=(amount!=0)) pin(id,amount!=0);
+        else if (action==PanelAction.PERMISSION || action==PanelAction.DISPLAY) {
+            Device device;
+            try { device=Device.valueOf(id); } catch (IllegalArgumentException bad) { return false; }
+            if (action==PanelAction.DISPLAY && device!=Device.AE2 && device!=Device.RS) return false;
+            var set=action==PanelAction.DISPLAY?display:blocked;
+            boolean add=action==PanelAction.DISPLAY?amount!=0:amount==0;
+            if (!(add?set.add(device):set.remove(device))) return false;
+        } else return false;
+        revision++;
+        return true;
+    }
     private long reserve;
     private record Group(long window, String source, String item, boolean income) {}
     public record Line(long time, String source, String item, long delta) {}
@@ -60,6 +84,10 @@ public final class NetworkData {
     public CompoundTag save(boolean ledger) {
         var tag = new CompoundTag();
         tag.putLong("reserve",reserve);
+        for(var d:Device.values()) {
+            if(blocked.contains(d)) tag.putBoolean("deny_"+d.name(),true);
+            if(display.contains(d)) tag.putBoolean("show_"+d.name(),true);
+        }
         var list = new ListTag();
         for (String id : pins) list.add(StringTag.valueOf(id));
         tag.put("pins",list);
@@ -81,6 +109,13 @@ public final class NetworkData {
         return tag;
     }
     public void read(CompoundTag tag) {
+        revision++;
+        blocked.clear();
+        display.clear();
+        for(var d:Device.values()) {
+            if(tag.getBoolean("deny_"+d.name())) blocked.add(d);
+            if(tag.getBoolean("show_"+d.name())) display.add(d);
+        }
         setReserve(tag.getLong("reserve"));
         pins.clear();
         rules.clear();
@@ -97,6 +132,7 @@ public final class NetworkData {
     }
     public void merge(NetworkData other) {
         if (other == this) return;
+        blocked.addAll(other.blocked);
         pins.addAll(other.pins);
         other.rules.forEach(rules::putIfAbsent);
         reserve = NetEmcAccessor.saturatingAdd(reserve,other.reserve);

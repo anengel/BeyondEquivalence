@@ -26,6 +26,9 @@ logoFile="beyondemc.png"
 [[mixins]]
 config="${mod_id}.mixins.json"
 
+[[mixins]]
+config="${mod_id}.storage.mixins.json"
+
 # JEI 集成的 Mixin 放在**独立配置**里：它引用了 JEI 的类型，
 # JEI 缺席时必须整体跳过（否则加载我们的 mixin 类会 NoClassDefFoundError）。
 # 门控由 BeyondEmcJeiMixinPlugin 负责（见该配置的 plugin 键）。

@@ -24,6 +24,16 @@ public final class DimensionHooks {
         return com.wintercogs.beyonddimensions.util.StringFormat.formatCompact(count);
     }
 
+    public static void cycleEmitter(net.minecraft.server.level.ServerPlayer player,int menuId) {
+        if(player.containerMenu instanceof com.wintercogs.beyonddimensions.common.menu.NetStockEmitterMenu m
+                && m.containerId==menuId && m.stillValid(player) && !player.isSpectator()
+                && m.be.getLevel()==player.level() && player.distanceToSqr(m.be.getBlockPos().getCenter())<=64) {
+            var mode=new com.zhuyuhang.beyondemc.network.EmitterMode(m.be);
+            mode.set((mode.get()+1)%3);
+            m.broadcastChanges();
+        }
+    }
+
     static void register() {
         var id = ResourceLocation.fromNamespaceAndPath(BeyondEmc.MOD_ID, "exchange");
         UnifiedStorageRules.insertMatching(id, key -> key instanceof ItemStackKey, request -> {

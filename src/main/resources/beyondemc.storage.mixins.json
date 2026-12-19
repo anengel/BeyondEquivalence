@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.zhuyuhang.beyondemc.mixin.storage",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "com.zhuyuhang.beyondemc.mixin.StoragePlugin",
+  "mixins": ["AeCellMixin", "RsProviderMixin", "RsListMixin"],
+  "injectors": {"defaultRequire": 1}
+}

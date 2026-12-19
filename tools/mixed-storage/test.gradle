@@ -14,6 +14,10 @@ allprojects {
         neoForge.runs.server.systemProperty('sun.net.client.defaultReadTimeout', '5000')
         sourceSets.main.java.srcDir('tools/mixed-storage/java')
         sourceSets.main.java.srcDir("tools/mixed-storage/${variant}")
+        if (providers.gradleProperty("storageTest").isPresent()) {
+            sourceSets.main.java.srcDir('tools/mixed-storage/external')
+            neoForge.runs.server.systemProperty('mixed.storage','true')
+        }
         tasks.named('jar') { exclude '**/mixedtest/**' }
     }
 }

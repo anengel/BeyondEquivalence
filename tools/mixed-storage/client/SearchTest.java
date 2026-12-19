@@ -86,8 +86,12 @@ public class SearchTest {
             if(frames==9) {screenshot(mc,"guide");screen.mouseClicked(x+55,y+12,0);}
             if(frames==14) {screenshot(mc,"ledger");screen.mouseClicked(x+104,y+12,0);}
             if(frames==16) screen.mouseClicked(x+50,y+61,0);
-            if(frames<20) return;
-            screenshot(mc,"management");
+            if(frames==20) {
+                screenshot(mc,"management");
+                screen.mouseClicked(x+150,y+12,0);
+            }
+            if(frames<27) return;
+            screenshot(mc,"devices");
             BeyondEmc.LOGGER.info("SEARCH_TEST PASS");
         } catch(Throwable t) {
             BeyondEmc.LOGGER.error("SEARCH_TEST FAIL",t);
@@ -116,6 +120,49 @@ public class SearchTest {
         var byName=Arrays.stream(sort.getParameterTypes()[0].getEnumConstants())
                 .filter(e->((Enum<?>)e).name().endsWith("NAME")).findFirst().orElseThrow();
         return ((List<?>)sort.invoke(view,byName,null,false)).size();
+    }
+
+    private static void quantity(ClientNetStorage view) throws Exception {
+        var sort=Arrays.stream(ClientNetStorage.class.getMethods()).filter(m->m.getName().equals("buildSortedIndex"))
+                .findFirst().orElseThrow();
+        var quantity=Arrays.stream(sort.getParameterTypes()[0].getEnumConstants())
+                .filter(e->((Enum<?>)e).name().endsWith("QUANTITY")).findFirst().orElseThrow();
+        var indexes=(List<?>)sort.invoke(view,quantity,null,false);
+        check(indexes.size()==view.getStorage().stream().filter(k->k!=null && !k.isEmpty()).count(),"quantity index size");
+        int direction=0;
+        long previous=-1;
+        for(var index:indexes) {
+            long next=view.getStorage().get((int)index).amount();
+            if(previous>=0 && next!=previous){
+                int sign=Long.compare(next,previous);
+                check(sign>0 && (direction==0 || direction==sign),"quantity order");
+                direction=sign;
+            }
+            previous=next;
+        }
+    }
+
+    private static void budgets() {
+        var x=new ItemStackKey(info("priced_59").createStack());
+        var y=new ItemStackKey(info("priced_69").createStack());
+        var z=new ItemStackKey(info("priced_29").createStack());
+        var x1=new com.zhuyuhang.beyondemc.exchange.RecipeBudget.Input(List.of(x),1,false);
+        var y1=new com.zhuyuhang.beyondemc.exchange.RecipeBudget.Input(List.of(y),1,false);
+        var alt=new com.zhuyuhang.beyondemc.exchange.RecipeBudget.Input(List.of(y,z),1,false);
+        var entry=ClientKnowledgeCache.get();
+        var budget=new com.zhuyuhang.beyondemc.exchange.RecipeBudget(Map.of(),100,entry);
+        check(budget.plan(List.of(x1,y1),1)==null,"over budget");
+        var plan=budget.plan(List.of(x1,alt),1);
+        check(plan.cost()==90 && plan.keys().get(1).equals(z),"substitute");
+        entry.settings.setReserve(100);
+        budget=new com.zhuyuhang.beyondemc.exchange.RecipeBudget(Map.of(x,1L),1600,entry);
+        plan=budget.plan(List.of(x1,y1),64);
+        check(plan.batches()==12 && plan.cost()==1500,"full batches");
+        entry.settings.setReserve(0);
+        entry.settings.update(5,"JEI",0);
+        check(new com.zhuyuhang.beyondemc.exchange.RecipeBudget(Map.of(),1000,entry).plan(List.of(x1),1)==null,"JEI disabled");
+        entry.settings.update(5,"JEI",1);
+        BeyondEmc.LOGGER.info("SEARCH_TEST sharedBudget=true substitute=90 batches=12");
     }
 
     private static void test() throws Exception {
@@ -147,6 +194,7 @@ public class SearchTest {
         check(RecipeCheck.accepts(withStock,hidden),"JEI must use blocked item's real stock");
         ClientKnowledgeCache.add(7,entries.getLast());
         BeyondEmc.LOGGER.info("SEARCH_TEST JEI unmaterialized=true reserve=true blocked=true mixed=true stockOnly=true");
+        budgets();
         int all=search(view,"");
         var changed=new ItemStackKey(info("plain_1").createStack());
         long[] times=new long[100];
@@ -159,6 +207,29 @@ public class SearchTest {
         }
         Arrays.sort(times);
         BeyondEmc.LOGGER.info("SEARCH_TEST delta_us n={} p50={} p95={}",2*TestItems.N,times[49],times[94]);
+        for (String query:List.of("", "priced_"+(TestItems.N-1))) {
+            search(view,query);
+            var samples=new long[600];
+            for(int i=-30;i<samples.length;i++) {
+                long money=150391708L+8192*(i%7);
+                source.setAmountByKey(EmcStackKey.INSTANCE,money);
+                long begin=System.nanoTime();
+                view.resolvePendingOrAllUpdate(false);
+                if(i>=0) samples[i]=(System.nanoTime()-begin)/1000;
+                check(view.getStackByKey(hidden).amount()==money/TestItems.N,"balance change during search");
+            }
+            Arrays.sort(samples);
+            BeyondEmc.LOGGER.info("SEARCH_TEST balance_us n={} filter={} p50={} p95={}",2*TestItems.N,query,samples[299],samples[569]);
+        }
+        source.setAmountByKey(EmcStackKey.INSTANCE,150391708);
+        search(view,"");
+        for(long emc:new long[]{150391708,TestItems.N-1,TestItems.N,150391708}) {
+            source.setAmountByKey(EmcStackKey.INSTANCE,emc);
+            view.resolvePendingOrAllUpdate(false);
+            check(view.getStackByKey(hidden).amount()==emc/TestItems.N,"threshold");
+            quantity(view);
+        }
+        BeyondEmc.LOGGER.info("SEARCH_TEST quantitySort=true");
         int last=search(view,"priced_"+(TestItems.N-1));
         int first=search(view,"priced_0");
         int firstId=search(view,"*priced_0");

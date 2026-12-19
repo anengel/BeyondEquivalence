@@ -111,6 +111,18 @@ public final class MaterializeQuote {
      * {@code InterfaceWithdrawService} 对两者的收尾动作不同，必须区分。
      */
     public static @Nullable Policy policy(@Nullable DimensionsNet net, @Nullable ItemInfo info) {
+        if (net==null || !com.zhuyuhang.beyondemc.network.NetworkData.of(net)
+                .allows(com.zhuyuhang.beyondemc.network.Device.current())) return null;
+        return networkPolicy(net,info);
+    }
+
+    /** 发信器只测量可用余额，不应受“其他自动化”的独立取料开关影响。 */
+    public static long emitterAmount(@Nullable DimensionsNet net,@Nullable ItemInfo info) {
+        Policy p=networkPolicy(net,info);
+        return p!=null && passesDepositPolicy(info) ? p.affordable() : 0;
+    }
+
+    private static @Nullable Policy networkPolicy(@Nullable DimensionsNet net,@Nullable ItemInfo info) {
         if (net == null || info == null) {
             return null;
         }

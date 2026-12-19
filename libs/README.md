@@ -12,6 +12,10 @@
 
 不使用本地 jar 时，Gradle 可从 WinterCogs Maven 解析新版超越维度和 CompixelUI（含运行库依赖），其余见 build.gradle。安装脚本仅读取本地 jar。
 
+## 0.5.0 可选存储联动
+
+编译需要 AE2 与 RS 的 API。优先读取本目录的 appliedenergistics2-19.2.17.jar 和 refinedstorage-neoforge-2.0.9.jar，缺失时使用 Gradle 中指定的 Modrinth NeoForge 版本。两者不会打入模组包，游玩时可以不装。运行存储联动测试还要在本目录放入 guideme-21.1.19.jar。测试使用本地 JAR，未测试从空缓存联网构建。
+
 ## 旧版资料
 
 这些文件是**第三方二进制**，已被 `.gitignore` 排除（`libs/*.jar`）。本文件说明如何获取与它们的来源。

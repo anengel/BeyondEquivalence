@@ -100,7 +100,7 @@ public class BeyondEmc {
     }
 
     private void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("2");
+        var registrar = event.registrar("3");
         registrar.playToClient(PanelPacket.TYPE, PanelPacket.CODEC, PanelPacket::handle);
         registrar.playToServer(PanelAction.TYPE, PanelAction.CODEC, PanelAction::handle);
         registrar.playToServer(

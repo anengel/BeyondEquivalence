@@ -11,10 +11,11 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Items;
+import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record PanelAction(int netId,int action,String item,long amount) implements CustomPacketPayload {
-    public static final int CATALOGUE=0, HISTORY=1, PIN=2, KEEP=3, RESERVE=4;
+    public static final int CATALOGUE=0, HISTORY=1, PIN=2, KEEP=3, RESERVE=4, PERMISSION=5, DISPLAY=6, EMITTER=7;
     public static final Type<PanelAction> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(BeyondEmc.MOD_ID,"panel_action"));
     public static final StreamCodec<RegistryFriendlyByteBuf,PanelAction> CODEC=StreamCodec.composite(
             ByteBufCodecs.VAR_INT,PanelAction::netId,ByteBufCodecs.VAR_INT,PanelAction::action,
@@ -23,24 +24,34 @@ public record PanelAction(int netId,int action,String item,long amount) implemen
     public static void handle(PanelAction a, IPayloadContext context) {
         context.enqueueWork(()->{
             if (!(context.player() instanceof ServerPlayer player)) return;
+            if(a.action==EMITTER) {
+                com.zhuyuhang.beyondemc.DimensionHooks.cycleEmitter(player,a.netId);
+                return;
+            }
             var net=KnowledgeSyncNotifier.viewing(player);
             if (net==null || net.getId()!=a.netId || !ExchangeService.canAccess(player,net)) return;
             if (a.action==CATALOGUE) { PanelPacket.catalogue(player,net); return; }
             if (a.action==HISTORY) { PanelPacket.settings(player,net,true); return; }
             if (!net.isOwner(player) && !net.isManager(player)) return;
             var data=NetworkData.of(net);
-            if (a.action==RESERVE && a.amount>=0) data.setReserve(a.amount);
-            else {
-                var id=ResourceLocation.tryParse(a.item);
-                if (id==null) return;
-                var item=BuiltInRegistries.ITEM.get(id);
-                if (item==Items.AIR) return;
-                if (a.action==PIN && (a.amount==0 || NetKnowledgeStore.knows(net,ItemInfo.fromItem(item)))) {
-                    data.pin(id.toString(),a.amount!=0);
-                } else if (a.action==KEEP && a.amount>=-1) data.setKeep(id.toString(),a.amount);
-                else return;
+            String id=a.item;
+            if (a.action==PIN || a.action==KEEP) {
+                var location=ResourceLocation.tryParse(id);
+                if(location==null || BuiltInRegistries.ITEM.get(location)==Items.AIR) return;
+                id=location.toString();
+                if(a.action==PIN && a.amount!=0 && NetKnowledgeStore.snapshot(net).stream()
+                        .noneMatch(i->NetworkData.id(i).equals(location.toString()))) {
+                    player.displayClientMessage(Component.literal("请先在该网络学习此物品或任一变体"),false);
+                    return;
+                }
+            } else if(a.action==RESERVE) id="";
+            if(!data.update(a.action,id,a.amount)) return;
+            net.setDirty();
+            if(a.action==PIN) {
+                com.zhuyuhang.beyondemc.materialize.ItemMaterializer.invalidate(net);
+                com.zhuyuhang.beyondemc.materialize.ItemMaterializer.scheduleRefresh(net);
             }
-            data.changed(net);
+            PanelPacket.delta(player.getServer(),net,a.action,id,a.amount);
         });
     }
 }

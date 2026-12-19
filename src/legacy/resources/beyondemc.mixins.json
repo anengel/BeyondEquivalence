@@ -10,7 +10,12 @@
     "ItemUnifiedStorageHandlerMixin",
     "UnifiedStorageExtractMixin",
     "LegacyDepositMixin",
-    "LegacyMergeMixin"
+    "LegacyMergeMixin",
+    "InterfaceMixin",
+    "FurnaceMixin",
+    "RestockMixin",
+    "FeederMixin",
+    "RecipeMixin"
   ],
   "client": [
     "BDBaseGUIMixin",

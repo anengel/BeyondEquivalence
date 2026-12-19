@@ -243,7 +243,7 @@ public final class InterfaceWithdrawService {
                 return cancel(tryExtract);
             }
 
-            NetworkData.of(net).record(net,"自动化",NetworkData.id(info),-unitPrice*minted);
+            NetworkData.of(net).record(net,com.zhuyuhang.beyondemc.network.Device.current().title,NetworkData.id(info),-unitPrice*minted);
             long seq = ++logCount;
             if (seq <= LOG_FIRST_N) {
                 BeyondEmc.LOGGER.info("[BeyondEMC] 接口兑换：{} ×{} → 扣除 {} EMC（单价 {}，网络 {}{}）",
@@ -283,7 +283,7 @@ public final class InterfaceWithdrawService {
                 NetEmcAccessor.addEmc(net,paid);
                 return 0;
             }
-            NetworkData.of(net).record(net,"自动化",NetworkData.id(info),-paid);
+            NetworkData.of(net).record(net,com.zhuyuhang.beyondemc.network.Device.current().title,NetworkData.id(info),-paid);
             ItemMaterializer.scheduleRefresh(net);
         }
         return count;

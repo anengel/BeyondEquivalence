@@ -24,8 +24,28 @@ public final class VirtualEntryProvider {
         return lastInjectedCount;
     }
 
+    /** 仅在当前视图中缓存数量。收到实物、物化行或知识变化时重建对应项。 */
+    public static final class Match {
+        final ClientKnowledgeCache.Offer offer;
+        long amount;
+        Match(ClientKnowledgeCache.Offer offer,long amount) {
+            this.offer=offer;
+            this.amount=amount;
+        }
+        boolean refresh(ClientNetStorage view,long emc,boolean onlyAmountUpdate) {
+            if (onlyAmountUpdate && !view.hasStack(offer.item())) return false;
+            long next=offer.price()>0 ? emc/offer.price() : 0;
+            if(next>0) lastInjectedCount++;
+            if(amount==next) return false;
+            view.setAmountByKey(offer.item(),next);
+            amount=next;
+            return true;
+        }
+    }
+
     public static void inject(ClientNetStorage view, boolean onlyAmountUpdate, boolean full,
-                              java.util.Set<moze_intel.projecte.api.ItemInfo> changes) {
+                              java.util.Set<moze_intel.projecte.api.ItemInfo> changes, boolean balanceChanged,
+                              java.util.Map<moze_intel.projecte.api.ItemInfo,Match> matches) {
         lastInjectedCount = 0;
         var entry = ClientKnowledgeCache.get();
         if (entry == null || !BeyondEmcConfig.showVirtualEntries()) return;
@@ -34,26 +54,31 @@ public final class VirtualEntryProvider {
         var real = accessor.beyondemc$getSourceStorage();
         long emc = real.getStackByKey(EmcStackKey.INSTANCE).amount();
         boolean changed = false;
-        for (var offer : entry.changes(full,changes)) {
-            ItemStackKey key = offer.item();
-            // 实物必须以源存储为准，视图里可能仍有上次补入的同名行。
-            if (real.getStackByKey(key).amount() > 0) continue;
-            // 按住 Shift 时 BD 保留原槽位，但会把没有实物的行暂时写成 0。
-            if (onlyAmountUpdate && !view.hasStack(key)) continue;
-            long previous = view.getStackByKey(key).amount();
-
-            // 只对本次筛选中已经可见的物化行去重。旧版 *ID 搜索会过滤掉 EmcItemKey。
-            long amount = offer.price() > 0 ? emc / offer.price() : 0;
-            if (amount > 0 && (view.getStackByKey(offer.materialized()).amount() > 0
-                    || !accessor.beyondemc$matchFilter(key))) {
-                amount = 0;
+        // 仅筛选或知识变化时匹配名称/标签。余额变化复用此视图的候选集合。
+        boolean reset = full || entry.rebuild;
+        if (reset) matches.clear();
+        var updates = entry.changes(reset,changes);
+        for (var row : updates) {
+            ItemStackKey key=row.item();
+            // 实物和可见物化行占用同一显示位置，变化时重新判断，余额变化不重复查这两张表。
+            if (real.getStackByKey(key).amount()>0) {
+                matches.remove(row.info());
+                continue;
             }
-            if (amount > 0) lastInjectedCount++;
-            if (amount != previous) {
-                // 余额不足、物化行刚出现时也要撤回旧的虚拟数量。
-                view.setAmountByKey(key, amount);
-                changed = true;
+            if (view.getStackByKey(row.materialized()).amount()>0 || !accessor.beyondemc$matchFilter(key)) {
+                matches.remove(row.info());
+                if (view.hasStack(key)) {
+                    view.setAmountByKey(key,0);
+                    changed=true;
+                }
+            } else {
+                var match=new Match(row,view.getStackByKey(key).amount());
+                matches.put(row.info(),match);
+                if (!reset && !balanceChanged) changed |= match.refresh(view,emc,onlyAmountUpdate);
             }
+        }
+        if (reset || balanceChanged) {
+            for(var match:matches.values()) changed |= match.refresh(view,emc,onlyAmountUpdate);
         }
         if (changed) accessor.beyondemc$setCacheIndexes(null);
     }

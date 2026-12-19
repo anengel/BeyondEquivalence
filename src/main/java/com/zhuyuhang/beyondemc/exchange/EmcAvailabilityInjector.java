@@ -69,7 +69,7 @@ public final class EmcAvailabilityInjector {
             return storage;
         }
         ClientKnowledgeCache.Entry entry = ClientKnowledgeCache.get();
-        if (entry == null || entry.learned().isEmpty()) {
+        if (entry == null || !entry.settings.allows(com.zhuyuhang.beyondemc.network.Device.JEI) || entry.learned().isEmpty()) {
             return storage;
         }
 

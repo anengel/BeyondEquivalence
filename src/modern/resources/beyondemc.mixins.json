@@ -9,7 +9,16 @@
     "DimensionsNetMixin",
     "ItemUnifiedStorageHandlerMixin",
     "ModernDepositMixin",
-    "UnifiedStorageExtractMixin"
+    "BallContentsMixin",
+    "UnifiedStorageExtractMixin",
+    "InterfaceMixin",
+    "FurnaceMixin",
+    "RestockMixin",
+    "FeederMixin",
+    "RecipeMixin",
+    "StationMixin",
+    "EmitterMixin",
+    "EmitterMenuMixin"
   ],
   "client": [
     "ClientNetStorageMixin"

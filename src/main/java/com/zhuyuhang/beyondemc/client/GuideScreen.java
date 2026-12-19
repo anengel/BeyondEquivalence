@@ -34,7 +34,7 @@ public final class GuideScreen extends Screen {
     private ClientKnowledgeCache.Entry data;
     private Path favoriteFile;
     private int x,y,w,h,rows,offset,filter,mode,knownSize=-1,catalogueSize=-1;
-    private long balance=-1;
+    private long balance=-1, revision=-1;
     private String selected="",notice="";
     private boolean dirty=true;
     private EditBox search,number;
@@ -82,11 +82,15 @@ public final class GuideScreen extends Screen {
             data=entry;
             index.clear();
             dirty=true;
-            if (!data.manager && mode==2) mode=0;
+            if (!data.manager && mode>=2) mode=0;
             send(PanelAction.CATALOGUE,"",0);
             if (mode==1) send(PanelAction.HISTORY,"",0);
         }
         long emc=storage.getStackByKey(EmcStackKey.INSTANCE).amount();
+        if(revision!=entry.settings.revision()) {
+            revision=entry.settings.revision();
+            if(filter==5) dirty=true;
+        }
         if (emc!=balance && filter==3) dirty=true;
         balance=emc;
         if (knownSize!=data.learned().size() || catalogueSize!=data.catalogue.size()) dirty=true;
@@ -153,12 +157,17 @@ public final class GuideScreen extends Screen {
         chip(g,6,4,42,"图鉴",mode==0);
         chip(g,50,4,42,"收支",mode==1);
         if(data.manager) chip(g,94,4,42,"管理",mode==2);
+        if(data.manager) chip(g,138,4,42,"设备",mode==3);
         String amount=balance+" EMC";
-        label(g,trim(amount,w-170),Math.max(140,w-32-font.width(amount)),9,GOLD);
+        label(g,trim(amount,w-216),Math.max(184,w-32-font.width(amount)),9,GOLD);
         chip(g,w-24,4,18,"×",false);
-        search.visible=mode!=1;
+        search.visible=mode!=1 && mode!=3;
         number.visible=mode==2;
         int hovered=(py>=52 && py<52+rows*21 && px>=7 && px<w-7)?(py-52)/21:-1;
+        if(mode==3) {
+            devices(g);
+            return;
+        }
         if(mode==1) ledger(g);
         else {
             chip(g,w-92,29,84,FILTERS[filter]+"  ▸",filter!=0);
@@ -206,6 +215,21 @@ public final class GuideScreen extends Screen {
 
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float tick) {}
 
+    private int deviceHeight() {return Math.min(30,(h-68)/6);}
+    private void devices(GuiGraphics g) {
+        label(g,"自动兑换 · 关闭后仍可取实物",10,31,WHITE);
+        int col=(w-16)/2,step=deviceHeight();
+        for(int i=0;i<12;i++){
+            int left=8+i%2*col,top=45+i/2*step;
+            Device d=i<10 ? Device.values()[i] : i==10 ? Device.AE2 : Device.RS;
+            boolean enabled=i<10?data.settings.allows(d):data.settings.displays(d);
+            g.fill(x+left,y+top,x+left+col-3,y+top+step-3,enabled?0xff185749:0xff2c4154);
+            label(g,d.title+(i<10?"":" 展示优先清单"),left+5,top+(step-10)/2,WHITE);
+            label(g,enabled?"开":"关",left+col-21,top+(step-10)/2,enabled?MINT:MUTED);
+        }
+        label(g,"展示开关只控制外部库存列表",10,h-17,MUTED);
+    }
+
     private void ledger(GuiGraphics g) {
         BigInteger in=BigInteger.ZERO,out=BigInteger.ZERO;
         int i=0;
@@ -236,7 +260,7 @@ public final class GuideScreen extends Screen {
         notice="";
         if(py>=4 && py<21) {
             if(px>=w-24 && px<w-6) { onClose();return true; }
-            if(px>=6 && px<(data.manager?136:92)) {
+            if(px>=6 && px<(data.manager?180:92)) {
                 mode=(px-6)/44;
                 offset=0;
                 search.setFocused(false);
@@ -244,6 +268,16 @@ public final class GuideScreen extends Screen {
                 if(mode==1) send(PanelAction.HISTORY,"",0);
                 return true;
             }
+        }
+        if(mode==3) {
+            int col=(w-16)/2,step=deviceHeight();
+            if(px>=8 && px<8+2*col && py>=45 && py<45+6*step) {
+                int i=(py-45)/step*2+(px-8)/col;
+                Device d=i<10 ? Device.values()[i] : i==10 ? Device.AE2 : Device.RS;
+                boolean enabled=i<10 ? data.settings.allows(d) : data.settings.displays(d);
+                send(i<10?PanelAction.PERMISSION:PanelAction.DISPLAY,d.name(),enabled?0:1);
+            }
+            return true;
         }
         if(py>=29 && py<46 && px>=w-(mode==1?60:92) && px<w-8) {
             if(mode==1) send(PanelAction.HISTORY,"",0);

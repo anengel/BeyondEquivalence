@@ -11,6 +11,8 @@ import com.zhuyuhang.beyondemc.core.EmcAvailability;
 import com.zhuyuhang.beyondemc.emc.EmcItemKey;
 import com.zhuyuhang.beyondemc.emc.NetEmcAccessor;
 import com.zhuyuhang.beyondemc.exchange.KnowledgeSyncPacket;
+import com.zhuyuhang.beyondemc.client.ClientKnowledgeCache;
+import com.zhuyuhang.beyondemc.exchange.RecipeBudget;
 import com.zhuyuhang.beyondemc.knowledge.NetKnowledgeStore;
 import com.zhuyuhang.beyondemc.materialize.ItemMaterializer;
 import io.netty.buffer.Unpooled;
@@ -24,11 +26,16 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.InteractionHand;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import com.zhuyuhang.beyondemc.network.*;
+import com.wintercogs.beyonddimensions.common.init.BDItems;
+import com.wintercogs.beyonddimensions.common.init.BDDataComponents;
+import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -81,7 +88,13 @@ public final class MixedStorageTest {
                     step=-1;
                     learnAfterBulkLoad(access);
                     features(access,event.getServer());
+                    settingsAndBudget(event.getServer());
                     filterOutput(access);
+                    learning();
+                    balls();
+                    devices(event.getServer());
+                    if(Boolean.getBoolean("mixed.storage")) Class.forName("com.zhuyuhang.beyondemc.mixedtest.StorageCheck")
+                            .getDeclaredMethod("test",net.minecraft.server.MinecraftServer.class).invoke(null,event.getServer());
                     log("accounting=PASS zeroPreviews="+zeroPreviews+" missedTransfers="+missedTransfers);
                     log(zeroPreviews==0 && missedTransfers==0 ? "PASS" : "FAIL simulation/transfer");
                 }
@@ -178,6 +191,56 @@ public final class MixedStorageTest {
         } finally {buf.release();}
     }
 
+    private static ItemStackKey ball(ItemStackKey content,long count) {
+        var stack=new ItemStack(com.wintercogs.beyonddimensions.common.init.BDItems.MATTER_COMPRESS_BALL.get());
+        stack.set(com.wintercogs.beyonddimensions.common.init.BDDataComponents.ISTACK_SLOTS,
+                List.of(new com.wintercogs.beyonddimensions.api.storage.key.KeyAmount(content,count)));
+        return new ItemStackKey(stack);
+    }
+
+    private static void balls() {
+        var key=new ItemStackKey(new ItemStack(Items.IRON_INGOT));
+        for (var input:List.of(key,ball(key,15),ball(ball(key,15),1))) {
+            var network=new DimensionsNet(true);
+            var store=network.getUnifiedStorage();
+            com.zhuyuhang.beyondemc.network.NetworkData.of(network).setKeep("minecraft:iron_ingot",10);
+            int count=input==key?15:1;
+            long preview=store.insert(input,count,true).amount();
+            check(NetEmcAccessor.getEmc(network)==0 && store.getStackByKey(key).amount()==0,"ball simulated writes");
+            long rejected=store.insert(input,count,false).amount();
+            check(rejected==0 && preview==0 && store.getStackByKey(key).amount()==10
+                    && NetEmcAccessor.getEmc(network)==1280,"ball keep");
+            log("ball preview="+preview+" rejected="+rejected+" stock="+store.getStackByKey(key).amount()+" emc="+NetEmcAccessor.getEmc(network));
+        }
+    }
+
+    private static void learning() {
+        var ordered=rows.stream().filter(r->r.price>0).sorted(Comparator.comparingInt(Row::price).reversed()).toList();
+        for (int batch:List.of(1,50)) {
+            var network=new DimensionsNet(true);
+            NetEmcAccessor.addEmc(network,1000000);
+            int start=N==5000?3000:2000;
+            for (var r:ordered.subList(0,start)) NetKnowledgeStore.learn(network,r.info);
+            ItemMaterializer.refresh(network);
+            long[] times=new long[(N-start)/batch];
+            for(int index=0; index<times.length; index++) {
+                long begin=System.nanoTime();
+                int end=start+(index+1)*batch;
+                for(int j=end-batch;j<end;j++) NetKnowledgeStore.learn(network,ordered.get(j).info);
+                ItemMaterializer.refresh(network);
+                times[index]=(System.nanoTime()-begin)/1000;
+                var applied=ItemMaterializer.currentEntries(network);
+                check(applied.size()==Math.min(end,cap),"incremental size");
+                for (int j=end-applied.size();j<end;j++) {
+                    var r=ordered.get(j);
+                    check(applied.getOrDefault(r.info,0L)==1000000/r.price,"incremental mismatch");
+                }
+            }
+            Arrays.sort(times);
+            log("learn_us n="+N+" batch="+batch+" p50="+times[times.length/2]+" p95="+times[times.length*95/100]);
+        }
+    }
+
     private static void benchmark() {
         long[] elapsed = new long[100];
         for (int i=-30;i<elapsed.length;i++) {
@@ -242,6 +305,49 @@ public final class MixedStorageTest {
         log("drainViaMaterialized="+viaMaterialized+" byKey="+(rows.size()-viaMaterialized));
     }
 
+    private static void settingsAndBudget(net.minecraft.server.MinecraftServer server) {
+        var network=new DimensionsNet(true);
+        var a=rows.stream().filter(r->r.price()==60).findFirst().orElseThrow();
+        var b=rows.stream().filter(r->r.price()==70).findFirst().orElseThrow();
+        var viewers=new ArrayList<net.minecraft.server.level.ServerPlayer>();
+        var clients=new ArrayList<ClientKnowledgeCache.Entry>();
+        for(int i=0;i<4;i++) {
+            var p=FakePlayerFactory.get(server.overworld(),new com.mojang.authlib.GameProfile(UUID.randomUUID(),"observer"+i));
+            if(i<3) Grid.open(p,i==2?new DimensionsNet(true):network);
+            viewers.add(p);
+            ClientKnowledgeCache.accept(network.getId(),List.of(new KnowledgeSyncPacket.LearnedEntry(a.info(),60,true)),true);
+            clients.add(ClientKnowledgeCache.get());
+        }
+        var input=List.of(new RecipeBudget.Input(List.of(a.key()),1,false));
+        for(int setting:new int[]{PanelAction.RESERVE,PanelAction.PERMISSION,PanelAction.PIN,PanelAction.KEEP}) {
+            var recipients=new HashSet<Integer>();
+            String id=setting==PanelAction.PERMISSION?"JEI":NetworkData.id(a.info());
+            PanelPacket.sendDelta(viewers,network,setting,id,setting==PanelAction.PERMISSION?0:1,(player,packet)->{
+                int i=viewers.indexOf(player);
+                check(packet.data().size()==3 && recipients.add(i),"delta payload");
+                packet.apply(clients.get(i));
+            });
+            check(recipients.equals(Set.of(0,1)),"viewers "+recipients);
+            for(int i=0;i<4;i++){
+                var c=clients.get(i);
+                check(c.learned().size()==1 && c.offer(a.key())!=null,"retained knowledge");
+                check((new RecipeBudget(Map.of(),60,c).plan(input,1)==null)==(i<2),"sync reserve");
+                check((new RecipeBudget(Map.of(),100,c).plan(input,1)==null)==(i<2 && setting!=PanelAction.RESERVE),"sync JEI");
+            }
+        }
+        ClientKnowledgeCache.clear();
+        for(var p:viewers) p.containerMenu=p.inventoryMenu;
+        var player=viewers.getFirst();
+        network.setOwner(player.getUUID());
+        network.getUnifiedStorage().insert(a.key(),1,false);
+        network.getUnifiedStorage().insert(b.key(),1,false);
+        NetEmcAccessor.addEmc(network,870);
+        check(Grid.pair(player,network,a.key(),b.key(),0) && NetEmcAccessor.getEmc(network)==1000,"stale request");
+        NetEmcAccessor.addEmc(network,560);
+        check(Grid.pair(player,network,a.key(),b.key(),12) && NetEmcAccessor.getEmc(network)==0,"complete batches");
+        log("viewers=2/4 deltas=4 JEI stale=0 complete=12");
+    }
+
     private static void features(RegistryAccess access,net.minecraft.server.MinecraftServer server) throws Exception {
         var copy=DimensionsNet.load(Objects.requireNonNull(NbtIo.read(Path.of("mixed-network.dat"))),access);
         var dispatcher=server.getCommands().getDispatcher();
@@ -285,8 +391,11 @@ public final class MixedStorageTest {
         check(storage.extract(key,1,true,false).amount()==0,"reserve");
         data.setKeep(id,-1);
         check(storage.insert(key,3,false).amount()==0 && storage.getStackByKey(key).amount()==3,"physical only");
+        data.update(PanelAction.PERMISSION,"FEEDER",0);
+        data.update(PanelAction.DISPLAY,"RS",1);
         var loaded=DimensionsNet.load(copy.save(new CompoundTag(),access),access);
         var saved=com.zhuyuhang.beyondemc.network.NetworkData.of(loaded);
+        check(!saved.allows(Device.FEEDER) && saved.displays(Device.RS) && !saved.displays(Device.AE2),"saved devices");
         check(saved.pinned(id) && saved.keep(id)==-1 && saved.reserve()==data.reserve()
                 && saved.lines().size()==200,"saved rules and ledger");
         NetEmcAccessor.spendEmc(copy,NetEmcAccessor.getEmc(copy)-4*N);
@@ -379,11 +488,101 @@ public final class MixedStorageTest {
         check(NetEmcAccessor.getEmc(control)==524288,"diamond deposit");
         filter.setStackDirectly(0,diamond,1);
         var empty=new StackHandler(1);
+        var rules=NetworkData.of(control);
+        rules.update(PanelAction.PERMISSION,"INTERFACE",0);
+        check(!(boolean)transfer.invoke(null,control,empty,filter,1,exact)
+                && empty.getStackBySlot(0).amount()==0 && NetEmcAccessor.getEmc(control)==524288,"interface disabled");
+        rules.update(PanelAction.PERMISSION,"INTERFACE",1);
+        rules.update(PanelAction.PERMISSION,"OTHER",0);
         boolean moved=(boolean)transfer.invoke(null,control,empty,filter,1,exact);
         long got=empty.getStackBySlot(0).amount();
         log("diamondControl emptySlotOutput="+got+" balance="+NetEmcAccessor.getEmc(control));
         check(got==(moved?64:0) && NetEmcAccessor.getEmc(control)==(64-got)*8192,"diamond charge");
         if(!moved) missedTransfers++;
+    }
+
+    private static void devices(net.minecraft.server.MinecraftServer server) throws Exception {
+        var level=server.overworld();
+        var player=FakePlayerFactory.getMinecraft(level);
+        var network=DimensionsNet.createNewNetForPlayer(player,Long.MAX_VALUE,10000);
+        DimensionsNet.setPrimaryNetForPlayer(player,network);
+        var settings=NetworkData.of(network);
+        var store=network.getUnifiedStorage();
+        var iron=new ItemStackKey(new ItemStack(Items.IRON_INGOT));
+        try {
+            settings.setKeep("minecraft:iron_ingot",10);
+            player.getInventory().clearContent();
+            for (int i=0;i<36;i++) player.getInventory().setItem(i,new ItemStack(Items.STONE,64));
+            player.setShiftKeyDown(true);
+            player.setItemInHand(InteractionHand.MAIN_HAND,ball(iron,15).copyStackWithCount(1));
+            player.getMainHandItem().use(level,player,InteractionHand.MAIN_HAND);
+            player.setShiftKeyDown(false);
+            player.getInventory().clearContent();
+            log("shiftBall stock="+store.getStackByKey(iron).amount()+" emc="+NetEmcAccessor.getEmc(network));
+            check(store.getStackByKey(iron).amount()==10 && NetEmcAccessor.getEmc(network)==1280,"shift ball");
+            var apple=new ItemStackKey(new ItemStack(Items.APPLE));
+            var food=new ItemStack(BDItems.NET_FEEDER_ITEM.get());
+            food.set(BDDataComponents.NET_ID_DATA,network.getId());
+            food.set(BDDataComponents.ISTACK_SLOTS,List.of(new KeyAmount(apple,1)));
+            var feeder=(com.wintercogs.beyonddimensions.common.item.NetFeederItem)food.getItem();
+            long unit=IEMCProxy.INSTANCE.getValue(ItemInfo.fromItem(Items.APPLE));
+            check(unit>0,"apple price");
+            store.insert(apple,2,false);
+            settings.setKeep("minecraft:apple",-1);
+            store.insert(apple,1,false);
+            long before=NetEmcAccessor.getEmc(network);
+            for(int i=0;i<4;i++) {
+                player.getFoodData().setFoodLevel(1);
+                if(i==2) settings.update(PanelAction.PERMISSION,"FEEDER",0);
+                if(i==3) {
+                    settings.update(PanelAction.PERMISSION,"FEEDER",1);
+                    settings.setReserve(NetEmcAccessor.getEmc(network));
+                }
+                feeder.workContent(food,level,player,0,false);
+                check((player.getFoodData().getFoodLevel()>1)==(i<2),"feeder result "+i);
+                check(NetEmcAccessor.getEmc(network)==before-(i>0?unit:0),"feeder cost "+i);
+            }
+            settings.setReserve(0);
+            check(settings.lines().stream().anyMatch(line->line.source().equals("喂食器")),"feeder ledger");
+            var cannon=new com.wintercogs.beyonddimensions.integration.module.create.block.entity.SchematicannonPathWayBlockEntity.NetedSchematicannonItemHandler(List.of(iron.copyStackWithCount(1)),network);
+            check(cannon.getStackInSlot(0).getCount()==10+(before-unit)/256,"cannon total");
+            settings.update(PanelAction.PERMISSION,"CANNON",0);
+            check(cannon.getStackInSlot(0).getCount()==10 && cannon.extractItem(0,64,true).getCount()==10,"cannon blocked");
+            settings.update(PanelAction.PERMISSION,"CANNON",1);
+            check(cannon.extractItem(0,64,true).getCount()==10+(before-unit)/256,"cannon supplement");
+            Grid.emitter(level,network,iron,10,(before-unit)/256);
+            for(Device device:Device.values()) {
+                settings.update(PanelAction.PERMISSION,device.name(),0);
+                try(var scope=device.enter()) {
+                    check(store.extract(apple,1,true,false).amount()==0,"permission "+device);
+                }
+                settings.update(PanelAction.PERMISSION,device.name(),1);
+            }
+            log("devices feeder=real+purchase+blocked+reserve ledger=true cannon=true permissions="+Device.values().length);
+        } finally {
+            player.setShiftKeyDown(false);
+            player.getInventory().clearContent();
+            player.containerMenu=player.inventoryMenu;
+            network.destroySelf();
+        }
+    }
+
+    private static void fullBridges(Row sample) {
+        for (int variant=0;variant<2;variant++) {
+            var network=new DimensionsNet(true);
+            var storage=network.getUnifiedStorage();
+            storage.insert(sample.key,2,false);
+            ItemMaterializer.refresh(network);
+            storage.setSlotMaxSize(storage.getStorage().size());
+            net.neoforged.neoforge.items.IItemHandler bridge=variant==0
+                    ? new ItemUnifiedStorageHandler(storage)
+                    : new com.wintercogs.beyonddimensions.integration.module.create.block.entity.SchematicannonPathWayBlockEntity.NetedSchematicannonItemHandler(List.of(sample.key.copyStackWithCount(1)),network);
+            int slot=bridge.getSlots()-1;
+            check(bridge.extractItem(slot,1,true).isEmpty() && bridge.extractItem(slot,1,false).isEmpty(),"full bridge "+variant);
+            check(NetEmcAccessor.getEmc(network)==20 && bridge.extractItem(slot,2,true).getCount()==2
+                    && bridge.extractItem(slot,2,false).getCount()==2 && NetEmcAccessor.getEmc(network)==0,"full release "+variant);
+        }
+        log("fullBridges preview=0/2 actual=0/2");
     }
 
     private static void boundaries() {
@@ -392,6 +591,7 @@ public final class MixedStorageTest {
         storage.setSlotMaxSize(N);
         for(Row r:rows) if(r.price()==0) check(storage.insert(r.key(),1,false).amount()==0,"fill");
         Row sample=rows.stream().filter(r->r.price()==10).findFirst().orElseThrow();
+        fullBridges(sample);
         long rest=storage.insert(sample.key(),10,false).amount();
         log("fullSlots remainder="+rest+" learned="+NetKnowledgeStore.snapshot(full).size()+" emc="+NetEmcAccessor.getEmc(full));
         check(rest==10 && NetKnowledgeStore.snapshot(full).isEmpty() && NetEmcAccessor.getEmc(full)==0,"reject when full");

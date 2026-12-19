@@ -26,6 +26,22 @@ public record PanelPacket(int netId, boolean catalogue, CompoundTag data) implem
     public Type<PanelPacket> type(){return TYPE;}
     private static List<CompoundTag> pages;
     public static void invalidate() { pages=null; }
+    public static void delta(net.minecraft.server.MinecraftServer server, DimensionsNet net,int action,String id,long value) {
+        sendDelta(server.getPlayerList().getPlayers(),net,action,id,value,
+                (viewer,packet)->PacketDistributor.sendToPlayer(viewer,packet));
+    }
+    public static void sendDelta(Iterable<ServerPlayer> viewers,DimensionsNet net,int action,String id,long value,
+                                 java.util.function.BiConsumer<ServerPlayer,PanelPacket> send) {
+        var tag=new CompoundTag();
+        tag.putInt("action",action);
+        tag.putString("item",id);
+        tag.putLong("value",value);
+        var packet=new PanelPacket(net.getId(),false,tag);
+        for(var viewer:viewers)
+            if(com.zhuyuhang.beyondemc.exchange.KnowledgeSyncNotifier.viewing(viewer)==net)
+                send.accept(viewer,packet);
+    }
+
     public static void settings(ServerPlayer player,DimensionsNet net,boolean ledger) {
         var tag=NetworkData.of(net).save(ledger);
         tag.putBoolean("manager",net.isOwner(player)||net.isManager(player));
@@ -51,19 +67,21 @@ public record PanelPacket(int netId, boolean catalogue, CompoundTag data) implem
         for (var page:pages) PacketDistributor.sendToPlayer(player,new PanelPacket(net.getId(),true,page));
     }
     public static void handle(PanelPacket packet,IPayloadContext context) {
-        context.enqueueWork(()->{
-            var entry=ClientKnowledgeCache.get();
-            if (entry==null || entry.netId()!=packet.netId) return;
-            var tag=packet.data;
-            if (packet.catalogue) {
-                for (String id : tag.getAllKeys()) {
-                    var item=BuiltInRegistries.ITEM.get(ResourceLocation.parse(id));
-                    if (item!=Items.AIR) entry.catalogue.put(ItemInfo.fromItem(item),tag.getLong(id));
-                }
-            } else {
-                entry.settings.read(tag);
-                entry.manager=tag.getBoolean("manager");
+        context.enqueueWork(()->packet.apply(ClientKnowledgeCache.get()));
+    }
+    public void apply(ClientKnowledgeCache.Entry entry) {
+        if (entry==null || entry.netId()!=netId) return;
+        var tag=data;
+        if (tag.contains("action")) {
+            entry.settings.update(tag.getInt("action"),tag.getString("item"),tag.getLong("value"));
+        } else if (catalogue) {
+            for (String id : tag.getAllKeys()) {
+                var item=BuiltInRegistries.ITEM.get(ResourceLocation.parse(id));
+                if (item!=Items.AIR) entry.catalogue.put(ItemInfo.fromItem(item),tag.getLong(id));
             }
-        });
+        } else {
+            entry.settings.read(tag);
+            entry.manager=tag.getBoolean("manager");
+        }
     }
 }

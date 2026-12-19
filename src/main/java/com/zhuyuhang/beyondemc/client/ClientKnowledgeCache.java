@@ -14,7 +14,7 @@ import java.util.Map;
 /** 当前网络的知识和服务端购买价。同步包在客户端主线程应用。 */
 public final class ClientKnowledgeCache {
     // 键只在学习或全量同步时构造一次。搜索、滚动和余额变化可复用。
-    record Offer(ItemStackKey item, EmcItemKey materialized, long price) {}
+    public record Offer(ItemInfo info, ItemStackKey item, EmcItemKey materialized, long price) {}
 
     public static final class Entry {
         private final int netId;
@@ -25,6 +25,12 @@ public final class ClientKnowledgeCache {
         public boolean automated(ItemInfo info) { return !blocked.contains(info); }
         private final Map<ItemInfo, Long> prices = new LinkedHashMap<>();
         private final Map<ItemInfo, Long> learned = Collections.unmodifiableMap(prices);
+        private final Map<ItemStackKey,Offer> byKey=new java.util.HashMap<>();
+        private final Map<net.minecraft.world.item.Item,java.util.Set<ItemStackKey>> variants=new java.util.HashMap<>();
+        public Offer offer(ItemStackKey key) {return byKey.get(key);}
+        public java.util.Set<ItemStackKey> variants(net.minecraft.world.item.Item item) {
+            return variants.getOrDefault(item,java.util.Set.of());
+        }
         private final Map<ItemInfo, Offer> offers = new LinkedHashMap<>();
 
         private final java.util.Set<ItemInfo> added = new java.util.HashSet<>();
@@ -56,7 +62,10 @@ public final class ClientKnowledgeCache {
             prices.put(info, entry.unitPrice());
             var stack = info.createStack();
             if (!stack.isEmpty()) {
-                offers.put(info, new Offer(new ItemStackKey(stack), new EmcItemKey(info), entry.unitPrice()));
+                var offer=new Offer(info,new ItemStackKey(stack),new EmcItemKey(info),entry.unitPrice());
+                offers.put(info,offer);
+                byKey.put(offer.item(),offer);
+                variants.computeIfAbsent(stack.getItem(),k->new java.util.LinkedHashSet<>()).add(offer.item());
             }
         }
 
