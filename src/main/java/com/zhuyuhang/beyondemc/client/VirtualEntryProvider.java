@@ -24,7 +24,8 @@ public final class VirtualEntryProvider {
         return lastInjectedCount;
     }
 
-    public static void inject(ClientNetStorage view, boolean onlyAmountUpdate) {
+    public static void inject(ClientNetStorage view, boolean onlyAmountUpdate, boolean full,
+                              java.util.Set<moze_intel.projecte.api.ItemInfo> changes) {
         lastInjectedCount = 0;
         var entry = ClientKnowledgeCache.get();
         if (entry == null || !BeyondEmcConfig.showVirtualEntries()) return;
@@ -33,7 +34,7 @@ public final class VirtualEntryProvider {
         var real = accessor.beyondemc$getSourceStorage();
         long emc = real.getStackByKey(EmcStackKey.INSTANCE).amount();
         boolean changed = false;
-        for (var offer : entry.offers()) {
+        for (var offer : entry.changes(full,changes)) {
             ItemStackKey key = offer.item();
             // 实物必须以源存储为准，视图里可能仍有上次补入的同名行。
             if (real.getStackByKey(key).amount() > 0) continue;

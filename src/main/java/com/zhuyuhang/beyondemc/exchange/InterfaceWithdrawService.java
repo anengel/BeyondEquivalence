@@ -16,6 +16,7 @@ import com.zhuyuhang.beyondemc.materialize.MaterializeQuote;
 import com.zhuyuhang.beyondemc.materialize.MaterializingGuard;
 import moze_intel.projecte.api.ItemInfo;
 import net.minecraft.world.item.ItemStack;
+import com.zhuyuhang.beyondemc.network.NetworkData;
 import org.jetbrains.annotations.NotNull;
 
 /**
@@ -242,6 +243,7 @@ public final class InterfaceWithdrawService {
                 return cancel(tryExtract);
             }
 
+            NetworkData.of(net).record(net,"自动化",NetworkData.id(info),-unitPrice*minted);
             long seq = ++logCount;
             if (seq <= LOG_FIRST_N) {
                 BeyondEmc.LOGGER.info("[BeyondEMC] 接口兑换：{} ×{} → 扣除 {} EMC（单价 {}，网络 {}{}）",
@@ -262,6 +264,29 @@ public final class InterfaceWithdrawService {
         } finally {
             MintingGuard.exit();
         }
+    }
+
+    // 仅在本次抽取取尽了同一物品的实物后补齐。模拟不写入网络。
+    public static long supplement(DimensionsNet net, ItemStackKey key, long missing, boolean simulate) {
+        var stack = key.getReadOnlyStack();
+        if (missing <= 0 || EmcDepositHandler.skipReason(stack)!=null) return 0;
+        var resolved = CanonicalExchange.resolve(stack);
+        if (resolved==null || !key.equals(new ItemStackKey(resolved.stack()))) return 0;
+        var info = resolved.info();
+        var policy = MaterializeQuote.policy(net,info);
+        if (policy==null) return 0;
+        long count = Math.min(missing,policy.affordable());
+        if (!simulate && count>0) {
+            long cost = count*policy.unitPrice();
+            long paid = NetEmcAccessor.spendEmc(net,cost);
+            if (paid!=cost) {
+                NetEmcAccessor.addEmc(net,paid);
+                return 0;
+            }
+            NetworkData.of(net).record(net,"自动化",NetworkData.id(info),-paid);
+            ItemMaterializer.scheduleRefresh(net);
+        }
+        return count;
     }
 
     private static Decision pass(KeyAmount current) {

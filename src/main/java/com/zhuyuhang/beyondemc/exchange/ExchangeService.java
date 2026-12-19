@@ -8,6 +8,8 @@ import com.zhuyuhang.beyondemc.materialize.ItemMaterializer;
 import moze_intel.projecte.api.ItemInfo;
 import moze_intel.projecte.api.proxy.IEMCProxy;
 import net.minecraft.server.level.ServerPlayer;
+import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
+import com.zhuyuhang.beyondemc.network.NetworkData;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -95,7 +97,7 @@ public final class ExchangeService {
 
         // 饱和乘法：count 是 int，但 unitPrice 可能是很大的 long，乘法仍可能溢出（风险 R5）
         long totalCost = NetEmcAccessor.saturatingMultiply(unitPrice, count);
-        if (totalCost <= 0L) {
+        if (unitPrice > Long.MAX_VALUE / count) {
             return Validation.reject("所需 EMC 超出可表示范围");
         }
 
@@ -148,80 +150,48 @@ public final class ExchangeService {
         // 后续一切（背包预检、发放）都用这个规范堆叠，而不是 template
         ItemStack canonical = resolved.stack();
 
-        Validation v = validate(net, info, count);
-        if (!v.ok()) {
-            return Result.fail(v.reason());
-        }
-
-        // 背包预检：必须在扣费之前。
-        //
-        // 装不下时【按能装下的数量裁剪】而不是直接拒绝 —— 尤其配合"Shift+点击取一组"：
-        // 背包快满时咔嚓一个"空间不足"会让人莫名其妙。完全装不下（capacity <= 0）才拒绝。
-        // 安全性质不变：**只按实际发放的数量收费**，绝不会先扣钱再发现装不下。
         int capacity = simulateCapacity(player, canonical, count);
-        if (capacity <= 0) {
-            return Result.fail("背包空间不足，放不下这个物品");
-        }
-        int effective = Math.min(count, capacity);
-        if (effective < count) {
-            // 裁剪后代价会变，必须重新校验（余额等）
-            Validation recheck = validate(net, info, effective);
-            if (!recheck.ok()) {
-                return Result.fail(recheck.reason());
-            }
-            v = recheck;
-            BeyondEmc.LOGGER.debug("[BeyondEMC] 背包只能放下 {} 个，请求的 {} 已裁剪", effective, count);
-        }
-
-        long spent = NetEmcAccessor.spendEmc(net, v.totalCost());
-        if (spent < v.totalCost()) {
-            // 正常不该发生（前面查过余额）；可能是同 tick 内的并发操作
-            if (spent > 0L) {
-                NetEmcAccessor.addEmc(net, spent); // 回滚
-            }
-            return Result.fail("扣除 EMC 失败，请重试");
-        }
-
-        // 触发点 ②（0.3.0）：余额变小 ⇒ 全部物化条目的数量必须一起收缩。
-        // 延后到 tick 之后执行：本方法后面还有"发放/退回"会再次改动状态，
-        // 排到终态之后重算一次即可（见 ItemMaterializer.scheduleRefresh 的说明）。
-        ItemMaterializer.scheduleRefresh(net);
-
-        int given = 0;
-        try {
-            given = give(player, canonical, effective);
-        } catch (Throwable t) {
-            BeyondEmc.LOGGER.error("[BeyondEMC] 发放兑换物品时出错", t);
-        }
-
-        long refunded = 0L;
-        if (given < effective) {
-            // 兜底：没发出去的部分原价退回，绝不让玩家损失
-            refunded = NetEmcAccessor.addEmc(net,
-                    NetEmcAccessor.saturatingMultiply(v.unitPrice(), effective - given));
-            BeyondEmc.LOGGER.warn("[BeyondEMC] 只发放了 {}/{} 个，已退回 {} EMC", given, effective, refunded);
-        }
-
-        if (given > 0) {
-            BeyondEmc.LOGGER.debug("[BeyondEMC] 兑换：{} ×{} → 花费 {} EMC（单价 {}）",
-                    info, given, spent, v.unitPrice());
-        }
-
-        if (given < effective) {
-            return new Result(false, "只换出了 " + given + " 个（其余已退回 EMC）", spent, given, refunded);
-        }
-        if (effective < count) {
-            return new Result(true, "背包空间有限，只换出了 " + effective + " 个", spent, given, refunded);
-        }
-        return new Result(true, "换出 " + given + " 个 " + info + "，花费 " + spent + " EMC",
-                spent, given, refunded);
+        if (capacity <= 0) return Result.fail("背包空间不足");
+        return deliver(player, net, info, canonical, capacity, false);
     }
 
-    // ------------------------------------------------------------------
-    // 吸附到鼠标（0.2.0）
-    // ------------------------------------------------------------------
+    // 两种手动操作共用同一份结算，先取实物，再按本次余额购买缺口。
+    private static Result deliver(ServerPlayer player, DimensionsNet net, ItemInfo info,
+                                  ItemStack stack, int capacity, boolean cursor) {
+        var storage = net.getUnifiedStorage();
+        var key = new ItemStackKey(stack);
+        var quote = validate(net,info,1);
+        if (!NetKnowledgeStore.knows(net,info) && com.zhuyuhang.beyondemc.config.BeyondEmcConfig.exchangeRequiresKnowledge())
+            return Result.fail("该物品尚未被这个网络学会");
+        int real = (int)Math.min(capacity,storage.getStackByKey(key).amount());
+        if (real == 0 && !quote.ok()) return Result.fail(quote.reason());
+        if (real > 0) real = (int)storage.extract(key,real,false,false).amount();
+        long price = quote.ok() ? quote.unitPrice() : 0;
+        int buy = price == 0 ? 0 : (int)Math.min(capacity-real,NetEmcAccessor.getEmc(net)/price);
+        long cost = price * buy;
+        if (cost > 0) {
+            long paid = NetEmcAccessor.spendEmc(net,cost);
+            if (paid != cost) {
+                NetEmcAccessor.addEmc(net,paid);
+                cost = 0;
+                buy = 0;
+            }
+        }
+        int count = real + buy;
+        if (count <= 0) return Result.fail("可用数量不足");
+        if (cursor) {
+            var menu = player.containerMenu;
+            var carried = menu.getCarried();
+            menu.setCarried(stack.copyWithCount(carried.getCount()+count));
+        } else {
+            give(player,stack,count);
+        }
+        ItemMaterializer.scheduleRefresh(net);
+        if (cost > 0) NetworkData.of(net).record(net,player.getGameProfile().getName(),NetworkData.id(info),-cost);
+        player.containerMenu.broadcastChanges();
+        return new Result(true,"获得 "+count+" 个 "+info+"，实物 "+real+"，花费 "+cost+" EMC",cost,count,0L);
+    }
 
-    /** 鼠标上已有不同物品，无法吸附。 */
     public static final int CURSOR_OCCUPIED = -1;
 
     /** 鼠标上的同类堆叠已满。 */
@@ -300,61 +270,9 @@ public final class ExchangeService {
             return Result.fail(carried.isEmpty() ? "请求的数量无效" : "鼠标上的堆叠已经满了");
         }
 
-        // 余额校验（会顺带校验"是否已学会"与"是否有 EMC 价值"）
-        Validation v = validate(net, info, capacity);
-        if (!v.ok()) {
-            return Result.fail(v.reason());
-        }
-
-        long cost = v.totalCost();
-        long spent = 0L;
-        try {
-            spent = NetEmcAccessor.spendEmc(net, cost);
-            if (spent < cost) {
-                // 并发情况下余额被抢走：回滚并放弃，绝不半途
-                if (spent > 0L) {
-                    NetEmcAccessor.addEmc(net, spent);
-                }
-                return Result.fail("扣除 EMC 失败，请重试");
-            }
-
-            // 吸附：与鼠标上已有堆叠合并（上面已确认是同类或为空）
-            ItemStack merged = carried.isEmpty()
-                    ? canonical.copyWithCount(capacity)
-                    : carried.copyWithCount(carried.getCount() + capacity);
-            menu.setCarried(merged);
-            // 立即推送一次，玩家不必等下一 tick 才看到（broadcastChanges 内会同步 carried）
-            menu.broadcastChanges();
-
-            // 触发点 ②（0.3.0）：余额已减少 ⇒ 物化条目要跟着收缩
-            ItemMaterializer.scheduleRefresh(net);
-
-            BeyondEmc.LOGGER.debug("[BeyondEMC] 吸附到鼠标：{} ×{} → 花费 {} EMC（单价 {}）",
-                    info, capacity, spent, v.unitPrice());
-            return new Result(true,
-                    "吸附 " + capacity + " 个 " + info + " 到鼠标，花费 " + spent + " EMC",
-                    spent, capacity, 0L);
-        } catch (Throwable t) {
-            // 任何异常都回滚，保证"扣费数量 == 交付数量"
-            if (spent > 0L) {
-                NetEmcAccessor.addEmc(net, spent);
-            }
-            BeyondEmc.LOGGER.error("[BeyondEMC] 吸附到鼠标时出错，已回滚 EMC", t);
-            return Result.fail("吸附失败：内部错误（EMC 已退回）");
-        }
+        return deliver(player,net,info,canonical,capacity,true);
     }
 
-    // ------------------------------------------------------------------
-    // 辅助
-    // ------------------------------------------------------------------
-
-    /**
-     * 玩家是否有权操作该网络。
-     *
-     * <p>{@code getPlayers()} 按 {@code DimensionsNetEvent.Destroyed} 的契约
-     * <b>包含管理者与所有者</b>（`DimensionsNet.java:73-76` 的注释），
-     * 但这里仍然把三者都判一遍 —— 零成本，且不依赖那条注释永远成立。
-     */
     public static boolean canAccess(@NotNull ServerPlayer player, @NotNull DimensionsNet net) {
         return net.getPlayers().contains(player.getUUID())
                 || net.isOwner(player)

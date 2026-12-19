@@ -4,9 +4,12 @@ allprojects {
             throw new GradleException("Search tests require runClient -Pisolated")
         }
         def variant = providers.gradleProperty('modern').isPresent() ? 'modern' : 'legacy'
+        def n = providers.gradleProperty('testN').getOrElse('3000')
+        neoForge.runs.client.systemProperty('mixed.count', n)
         neoForge.runs.client.gameDirectory.set(file("runs/search-${variant}"))
         sourceSets.main.java.srcDir('tools/mixed-storage/client')
         sourceSets.main.java.srcDir('tools/mixed-storage/java')
+        sourceSets.main.java.srcDir("tools/mixed-storage/jei-${variant}")
         sourceSets.main.java.exclude('MixedStorageTest.java')
         tasks.named('jar') { exclude '**/mixedtest/**' }
     }

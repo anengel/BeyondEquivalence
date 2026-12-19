@@ -4,6 +4,7 @@ import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.zhuyuhang.beyondemc.knowledge.NetKnowledgeStore;
 import com.zhuyuhang.beyondemc.materialize.ItemMaterializer;
 import net.minecraft.core.HolderLookup;
+import com.zhuyuhang.beyondemc.network.NetworkData;
 import net.minecraft.nbt.CompoundTag;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -36,6 +37,7 @@ public abstract class DimensionsNetMixin {
     private static void beyondemc$readKnowledge(CompoundTag tag, HolderLookup.Provider registryAccess,
                                                CallbackInfoReturnable<DimensionsNet> cir) {
         NetKnowledgeStore.readInto(cir.getReturnValue(), tag);
+        NetworkData.of(cir.getReturnValue()).read(tag.getCompound(NetworkData.KEY));
         // 0.3.0：顺便登记这个网络，供 EMCRemapEvent 时的批量物化刷新遍历。
         // 这里【只登记、不刷新】：读档时 EMC 表尚未就绪（要等 EMCRemapEvent），
         // 而且此刻仍在存储反序列化的保护区内。
@@ -47,6 +49,7 @@ public abstract class DimensionsNetMixin {
     private void beyondemc$writeKnowledge(CompoundTag tag, HolderLookup.Provider registryAccess,
                                          CallbackInfoReturnable<CompoundTag> cir) {
         NetKnowledgeStore.writeTo(cir.getReturnValue(), (DimensionsNet) (Object) this);
+        cir.getReturnValue().put(NetworkData.KEY,NetworkData.of((DimensionsNet)(Object)this).save(true));
     }
 
     /**
@@ -57,6 +60,7 @@ public abstract class DimensionsNetMixin {
     @Inject(method = "mergeOtherNet", at = @At("HEAD"), require = 0)
     private void beyondemc$mergeKnowledge(DimensionsNet otherNet, CallbackInfo ci) {
         NetKnowledgeStore.merge((DimensionsNet) (Object) this, otherNet);
+        NetworkData.of((DimensionsNet)(Object)this).merge(NetworkData.of(otherNet));
     }
 
     /**
@@ -86,6 +90,7 @@ public abstract class DimensionsNetMixin {
      */
     @Inject(method = "mergeOtherNet", at = @At("RETURN"), require = 0)
     private void beyondemc$rebuildMaterializedAfterMerge(DimensionsNet otherNet, CallbackInfo ci) {
-        ItemMaterializer.refresh((DimensionsNet) (Object) this);
+        var net = (DimensionsNet)(Object)this;
+        NetworkData.of(net).changed(net);
     }
 }

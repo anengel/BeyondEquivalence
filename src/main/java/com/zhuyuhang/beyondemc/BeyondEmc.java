@@ -18,6 +18,8 @@ import com.zhuyuhang.beyondemc.diag.Phase4SelfTest;
 import com.zhuyuhang.beyondemc.diag.Phase6SelfTest;
 import com.zhuyuhang.beyondemc.emc.EmcRegistration;
 import com.zhuyuhang.beyondemc.exchange.ExchangeRequestPacket;
+import com.zhuyuhang.beyondemc.exchange.KnowledgeSyncNotifier;
+import com.zhuyuhang.beyondemc.network.*;
 import com.zhuyuhang.beyondemc.exchange.KnowledgeLearnedPacket;
 import com.zhuyuhang.beyondemc.exchange.KnowledgeSyncPacket;
 import com.zhuyuhang.beyondemc.knowledge.NetKnowledgeStore;
@@ -70,10 +72,14 @@ public class BeyondEmc {
         modEventBus.addListener(this::onRegisterPayloads);
 
         DimensionHooks.register();
-        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) ->
-                ItemMaterializer.flushPending());
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) -> {
+            ItemMaterializer.flushPending();
+            KnowledgeSyncNotifier.flush(event.getServer());
+        });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent event) -> {
             ItemMaterializer.reset();
+            KnowledgeSyncNotifier.clear();
+            NetworkData.reset();
             EmcAvailability.reset();
         });
 
@@ -94,7 +100,9 @@ public class BeyondEmc {
     }
 
     private void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("1");
+        var registrar = event.registrar("2");
+        registrar.playToClient(PanelPacket.TYPE, PanelPacket.CODEC, PanelPacket::handle);
+        registrar.playToServer(PanelAction.TYPE, PanelAction.CODEC, PanelAction::handle);
         registrar.playToServer(
                 ExchangeRequestPacket.TYPE,
                 ExchangeRequestPacket.STREAM_CODEC,
@@ -136,27 +144,7 @@ public class BeyondEmc {
         // 物化条目就一定与当前 EMC 一致 —— 不依赖 EMCRemapEvent 时能否枚举到全部网络。
         com.zhuyuhang.beyondemc.materialize.ItemMaterializer.refresh(net);
 
-        // 单价在服务端算好随包下发：客户端不该依赖自己那份 EMC 价格表
-        // （它可能是空的或过期的，而那种失败会表现成"界面里什么都看不到"）
-        List<KnowledgeSyncPacket.LearnedEntry> learned = new ArrayList<>();
-        int noPrice = 0;
-        for (ItemInfo info : NetKnowledgeStore.snapshot(net)) {
-            long unitPrice;
-            try {
-                unitPrice = IEMCProxy.INSTANCE.getValue(info);
-            } catch (Throwable t) {
-                unitPrice = 0L;
-            }
-            if (unitPrice <= 0L) {
-                noPrice++;
-            }
-            learned.add(new KnowledgeSyncPacket.LearnedEntry(info, unitPrice));
-        }
-
-        PacketDistributor.sendToPlayer(player, new KnowledgeSyncPacket(
-                net.getId(), learned, isMaterializeActive()));
-        LOGGER.info("[BeyondEMC] 已向 {} 同步网络 {} 的 {} 项已学习物品（其中 {} 项当前无 EMC 价值；服务端物化={}）",
-                player.getGameProfile().getName(), net.getId(), learned.size(), noPrice, isMaterializeActive());
+        KnowledgeSyncNotifier.open(player,net);
     }
 
     /**

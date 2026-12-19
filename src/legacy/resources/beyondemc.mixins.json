@@ -9,7 +9,8 @@
     "DimensionsNetMixin",
     "ItemUnifiedStorageHandlerMixin",
     "UnifiedStorageExtractMixin",
-    "LegacyDepositMixin"
+    "LegacyDepositMixin",
+    "LegacyMergeMixin"
   ],
   "client": [
     "BDBaseGUIMixin",

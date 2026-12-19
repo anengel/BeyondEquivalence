@@ -30,12 +30,14 @@ public record KnowledgeSyncPacket(int netId, List<LearnedEntry> learned, boolean
         implements CustomPacketPayload {
 
     /** 一条已学习物品：身份 + 服务端算好的购买单价。 */
-    public record LearnedEntry(ItemInfo info, long unitPrice) {
+    public record LearnedEntry(ItemInfo info, long unitPrice, boolean automated) {
+        public LearnedEntry(ItemInfo info, long price) { this(info,price,true); }
 
         public static final StreamCodec<RegistryFriendlyByteBuf, LearnedEntry> STREAM_CODEC =
                 StreamCodec.composite(
                         ItemInfo.STREAM_CODEC, LearnedEntry::info,
                         ByteBufCodecs.VAR_LONG, LearnedEntry::unitPrice,
+                        ByteBufCodecs.BOOL, LearnedEntry::automated,
                         LearnedEntry::new);
     }
 

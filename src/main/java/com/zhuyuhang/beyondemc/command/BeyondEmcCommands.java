@@ -50,31 +50,31 @@ public final class BeyondEmcCommands {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher, CommandBuildContext buildContext) {
         dispatcher.register(Commands.literal("beyondemc")
-                .then(Commands.literal("ping").executes(BeyondEmcCommands::ping))
-                .then(Commands.literal("selftest").executes(BeyondEmcCommands::selfTest))
+                .then(Commands.literal("ping").requires(source -> source.hasPermission(2)).executes(BeyondEmcCommands::ping))
+                .then(Commands.literal("selftest").requires(source -> source.hasPermission(2)).executes(BeyondEmcCommands::selfTest))
                 .then(Commands.literal("exchange")
                         .then(Commands.argument("item", ItemArgument.item(buildContext))
                                 .then(Commands.argument("count", IntegerArgumentType.integer(1))
                                         .executes(BeyondEmcCommands::exchange))))
                 .then(Commands.literal("emc")
                         .then(Commands.literal("query").executes(BeyondEmcCommands::emcQuery))
-                        .then(Commands.literal("add")
+                        .then(Commands.literal("add").requires(source -> source.hasPermission(2))
                                 .then(Commands.argument("amount", LongArgumentType.longArg(1L))
                                         .executes(ctx -> emcChange(ctx, true))))
-                        .then(Commands.literal("spend")
+                        .then(Commands.literal("spend").requires(source -> source.hasPermission(2))
                                 .then(Commands.argument("amount", LongArgumentType.longArg(1L))
                                         .executes(ctx -> emcChange(ctx, false)))))
                 .then(Commands.literal("knowledge")
                         .then(Commands.literal("list").executes(BeyondEmcCommands::knowledgeList))
-                        .then(Commands.literal("clear").executes(BeyondEmcCommands::knowledgeClear)))
+                        .then(Commands.literal("clear").requires(source -> source.hasPermission(2)).executes(BeyondEmcCommands::knowledgeClear)))
                 .then(Commands.literal("materialize")
                         .then(Commands.literal("list").executes(BeyondEmcCommands::materializeList))
-                        .then(Commands.literal("rebuild").executes(BeyondEmcCommands::materializeRebuild))
-                        .then(Commands.literal("clear").executes(BeyondEmcCommands::materializeClear)))
+                        .then(Commands.literal("rebuild").requires(source -> source.hasPermission(2)).executes(BeyondEmcCommands::materializeRebuild))
+                        .then(Commands.literal("clear").requires(source -> source.hasPermission(2)).executes(BeyondEmcCommands::materializeClear)))
                 .then(Commands.literal("why")
                         .then(Commands.argument("item", ItemArgument.item(buildContext))
                                 .executes(BeyondEmcCommands::why)))
-                .then(Commands.literal("cannon")
+                .then(Commands.literal("cannon").requires(source -> source.hasPermission(2))
                         .then(Commands.argument("x", IntegerArgumentType.integer())
                                 .then(Commands.argument("y", IntegerArgumentType.integer())
                                         .then(Commands.argument("z", IntegerArgumentType.integer())
@@ -188,6 +188,8 @@ public final class BeyondEmcCommands {
         }
         long amount = LongArgumentType.getLong(ctx, "amount");
         long changed = add ? NetEmcAccessor.addEmc(net, amount) : NetEmcAccessor.spendEmc(net, amount);
+        ItemMaterializer.scheduleRefresh(net);
+        com.zhuyuhang.beyondemc.network.NetworkData.of(net).record(net, "管理", "EMC", add ? changed : -changed);
         long after = NetEmcAccessor.getEmc(net);
 
         if (changed != amount) {
@@ -354,7 +356,7 @@ public final class BeyondEmcCommands {
                 + "；EMC 表就绪=" + ready + (ready ? "" : "（尚无人登录或未 /reload，此时一律不可取用）")), false);
         boolean needKnow = BeyondEmcConfig.exchangeRequiresKnowledge();
         source.sendSuccess(msg("③ 要求已学习=" + needKnow + "；本网络已学习=" + knows
-                + (needKnow && !knows ? "   ← 未学习：把该物品**存进这个网络**即可学会（存入即折算、即学习）" : "")), false);
+                + (needKnow && !knows ? "   ← 未学习：首次实际折算后才会学会，请检查实物保留规则" : "")), false);
 
         // ④ 价格与余额
         long price;
@@ -364,9 +366,9 @@ public final class BeyondEmcCommands {
             price = -1L;
         }
         long balance = NetEmcAccessor.getEmc(net);
-        String affordableText = price > 0L ? String.valueOf(balance / price) : "—（无价 ⇒ 永远取不到）";
+        String affordableText = price > 0L ? String.valueOf(balance / price) : "—（无价，不能兑换）";
         source.sendSuccess(msg("④ 购买价=" + price + "；网络 EMC=" + balance
-                + "；余额可买 " + affordableText + " 份"), false);
+                + "；未扣保底时余额可买 " + affordableText + " 份"), false);
 
         // ⑤ 存入侧策略（与收费段同源）
         String skip;
@@ -376,7 +378,7 @@ public final class BeyondEmcCommands {
             skip = "身份取不出物品";
         }
         source.sendSuccess(msg("⑤ 存入侧策略：" + (skip == null ? "放行" : "拒绝（" + skip + "）")
-                + "   ← 拒绝则兑换侧也绝不铸造，第三方会一直等不到料"), false);
+                + "   ← 拒绝则兑换侧也绝不铸造，仍可取已有实物"), false);
 
         // ⑥ 现状快照
         long real = -1L;
@@ -391,14 +393,14 @@ public final class BeyondEmcCommands {
         source.sendSuccess(msg("⑥ 现状：真实库存=" + real + "；物化条目=" + entry
                 + "（条目只是派生数据，缺失/偏少都不影响取用）"), false);
 
-        // ⑦ 结论 —— 只由 unique 入口给出
+        long reserve = com.zhuyuhang.beyondemc.network.NetworkData.of(net).reserve();
         long exposed = MaterializeQuote.externalDeliverable(net, info, 64L);
-        if (exposed > 0L) {
-            source.sendSuccess(msg("结论：OK   第三方（蓝图大炮 / 管道 / 总线）会看到 " + exposed + " 份"), true);
-            return 1;
-        }
-        source.sendFailure(Component.literal("[BeyondEMC] 结论：第三方会报「无库存」。"
-                + "上面 ②③④⑤ 里第一条不成立的就是原因；若全绿，请用 /beyondemc materialize list 对照应然条目"));
+        long available = Math.min(64L, Math.max(0L, real));
+        long extra = Math.min(64L - available, exposed);
+        source.sendSuccess(msg("⑦ 自动化保底=" + reserve + "；按请求 64 件估算，实物 "
+                + available + " 件，可用 EMC 补充 " + extra + " 件"), false);
+        if (available + extra > 0L) return 1;
+        source.sendFailure(Component.literal("[BeyondEMC] 当前无可取实物或可兑换数量，请检查开关、学习、价格、保底和转换规则"));
         return 0;
     }
 
@@ -455,7 +457,8 @@ public final class BeyondEmcCommands {
         return 0;
     }
 
-    private static DimensionsNet requireNet(CommandSourceStack source) {        ServerPlayer player = source.getPlayer();
+    private static DimensionsNet requireNet(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
         if (player == null) {
             source.sendFailure(Component.literal("[BeyondEMC] 该子命令需要由玩家执行（控制台请改用 selftest）"));
             return null;

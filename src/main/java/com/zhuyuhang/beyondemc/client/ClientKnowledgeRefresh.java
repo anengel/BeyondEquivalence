@@ -37,16 +37,18 @@ public final class ClientKnowledgeRefresh {
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
-        if (!ClientKnowledgeCache.consumeDirty()) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player!=null && !(mc.player.containerMenu instanceof DimensionsNetMenu)) {
+            if (ClientKnowledgeCache.get()!=null) ClientKnowledgeCache.clear();
             return;
         }
-        Minecraft mc = Minecraft.getInstance();
+        if (!ClientKnowledgeCache.consumeDirty()) return;
         if (mc.player == null) {
             return;
         }
         if (mc.player.containerMenu instanceof DimensionsNetMenu menu) {
             // 强制丢弃旧结果，清空知识时即使没有库存变更也不能残留虚拟行。
-            menu.markForceAllUpdateClientView();
+            if (ClientKnowledgeCache.consumeFullReset()) menu.markForceAllUpdateClientView();
             menu.updateViewerStorage(false);
             if (++refreshCount <= 5) {
                 BeyondEmc.LOGGER.info("[BeyondEMC] 知识同步到达，已触发界面重建（第 {} 次）", refreshCount);

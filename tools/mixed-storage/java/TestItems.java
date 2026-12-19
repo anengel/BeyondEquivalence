@@ -10,7 +10,7 @@ import net.neoforged.neoforge.registries.RegisterEvent;
 
 @EventBusSubscriber(modid = BeyondEmc.MOD_ID, bus = EventBusSubscriber.Bus.MOD)
 public final class TestItems {
-    static final int N = 3000;
+    static final int N = Integer.getInteger("mixed.count", 3000);
     @SubscribeEvent
     public static void register(RegisterEvent event) {
         event.register(Registries.ITEM, helper -> {

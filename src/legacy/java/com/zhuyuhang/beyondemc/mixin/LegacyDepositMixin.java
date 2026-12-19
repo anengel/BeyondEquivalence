@@ -15,7 +15,11 @@ public abstract class LegacyDepositMixin {
     @WrapMethod(method = "insert", require = 1)
     private KeyAmount beyondemc$insert(IStackKey<?> key, long amount, boolean simulate, Operation<KeyAmount> original) {
         if (!(key instanceof ItemStackKey) || amount <= 0) return original.call(key, amount, simulate);
-        var net = ((UnifiedStorage) (Object) this).getNet();
+        var storage = (UnifiedStorage)(Object)this;
+        var net = storage.getNet();
+        var split = com.zhuyuhang.beyondemc.emc.StockRule.split(storage,(ItemStackKey)key,amount,simulate,
+                n -> storage.insert(key,n,simulate));
+        if (split != null) return split;
         var quote = EmcDepositHandler.quote(new KeyAmount(key, amount), net);
         if (quote.info() == null) return original.call(key, amount, simulate);
 

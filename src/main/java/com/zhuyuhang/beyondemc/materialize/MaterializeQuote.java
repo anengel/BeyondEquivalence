@@ -137,7 +137,7 @@ public final class MaterializeQuote {
         }
 
         long balance = NetEmcAccessor.getEmc(net);
-        long affordable = balance / unitPrice; // unitPrice > 0，不会除零
+        long affordable = Math.max(0L,balance - com.zhuyuhang.beyondemc.network.NetworkData.of(net).reserve()) / unitPrice; // unitPrice > 0，不会除零
         return new Policy(info, unitPrice, balance, affordable);
     }
 

@@ -5,16 +5,18 @@ process.chdir(path.resolve(__dirname, '../..'))
 const variant = process.argv[2]
 const limit = Number(process.argv[3] || 512)
 if (!['modern','legacy'].includes(variant) || ![512,4096].includes(limit)) throw Error('Use legacy|modern [512|4096]')
-const dir = 'runs/mixed-' + variant + '-' + limit
+const n = Number(process.argv[4]||3000)
+if (![3000,5000].includes(n)) throw Error('Expected 3000 or 5000 items per group')
+const dir = 'runs/mixed-' + variant + '-' + limit + '-' + n
 fs.mkdirSync(dir + '/config/ProjectE', {recursive: true})
 if (!/^eula=true\s*$/m.test(fs.readFileSync('run/eula.txt','utf8'))) throw Error('No accepted development EULA')
 fs.copyFileSync('run/eula.txt',dir+'/eula.txt')
 fs.writeFileSync(dir+'/server.properties','server-ip=127.0.0.1\nserver-port=0\nview-distance=2\nsimulation-distance=2\ngenerate-structures=false\nmax-tick-time=120000\n')
 fs.writeFileSync(dir+'/config/beyondemc-server.toml','[materialize]\nmaxMaterializedItems = '+limit+'\n')
-const entries = Array.from({length:3000},(_,i)=>({id:'beyondemc:priced_'+i,emc:i+1}))
+const entries = Array.from({length:n},(_,i)=>({id:'beyondemc:priced_'+i,emc:i+1}))
 fs.writeFileSync(dir+'/config/ProjectE/custom_emc.json', JSON.stringify({entries}))
 const log=fs.createWriteStream(dir+'/mixed.log')
-const args=['runServer','--offline','--console=plain','-Pisolated','-PwithCreate','-PtestLimit='+limit,'-I','tools/mixed-storage/test.gradle']
+const args=['runServer','-PtestN='+n,'--offline','--console=plain','-Pisolated','-PwithCreate','-PtestLimit='+limit,'-I','tools/mixed-storage/test.gradle']
 if(variant==='modern') args.push('-Pmodern')
 const child=spawn('cmd.exe',['/d','/c','tools\\gradlew-here.cmd',...args],{windowsHide:true})
 let started=false,ended=false,passed=false

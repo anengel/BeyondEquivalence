@@ -49,6 +49,7 @@ public final class EmcAvailability {
         //       挂 DimensionsNet.load 的 RETURN 是行不通的，见 ROADMAP-0.3.0.md 勘误 E4）。
         // 放在最后：即便物化抛异常，也不会影响上面的 ready 置位与日志。
         com.zhuyuhang.beyondemc.materialize.ItemMaterializer.refreshAll();
+        com.zhuyuhang.beyondemc.exchange.KnowledgeSyncNotifier.remapped();
     }
 
     /** EMC 表是否已经至少完成过一次映射计算。 */

@@ -90,6 +90,7 @@ public abstract class BDBaseGUIMixin {
         //
         // 保留 ItemStackKey + isVirtual 分支作为 materializeItems=false 时的兜底
         //（那时没有 EmcItemKey，客户端仍会注入虚拟条目）。
+        if (type != ClickType.PICKUP && type != ClickType.QUICK_MOVE) return;
         ItemStack template;
         long group;
         if (clicked.key() instanceof EmcItemKey materializedKey) {
@@ -97,7 +98,9 @@ public abstract class BDBaseGUIMixin {
             template = materializedKey.info().createStack();
             group = Math.max(1L, materializedKey.getVanillaMaxStackSize());
         } else if (clicked.key() instanceof ItemStackKey stockKey
-                && VirtualEntryProvider.isVirtual(view, clicked.key())) {
+                && (VirtualEntryProvider.isVirtual(view, clicked.key()) ||
+                (menu.getCarried().isEmpty() && ClientKnowledgeCache.learnedOrEmpty()
+                    .getOrDefault(moze_intel.projecte.api.ItemInfo.fromStack(stockKey.getReadOnlyStack()),0L)>0))) {
             template = stockKey.getReadOnlyStack();
             group = Math.max(1L, stockKey.getVanillaMaxStackSize());
         } else {
@@ -117,7 +120,8 @@ public abstract class BDBaseGUIMixin {
 
         // 界面上显示的可兑换数量（买不起的物品根本不会被物化/注入，所以这里 >= 1）
         long affordable = Math.max(1L, clicked.amount());
-        long whole = Math.min(group, affordable);
+        long whole = clicked.key() instanceof ItemStackKey && !VirtualEntryProvider.isVirtual(view,clicked.key())
+                ? group : Math.min(group, affordable);
 
         // 0.2.0 的点击口径（见 docs/plan/ROADMAP-0.2.0.md §1.4）：
         //   左键      → 一组【吸附到鼠标】（像原版拾取）

@@ -78,6 +78,7 @@ public final class NetKnowledgeStore {
             added = STORE.computeIfAbsent(net, k -> new HashSet<>()).add(info);
         }
         if (added) {
+            com.zhuyuhang.beyondemc.materialize.ItemMaterializer.invalidate(net);
             net.setDirty();
             // 触发点 ④（0.3.0）：新学会的物品应当有对应的物化条目。
             // 延后排到 tick 之后，与 EMC 落库的时序解耦（见 ItemMaterializer.scheduleRefresh）。
@@ -104,6 +105,7 @@ public final class NetKnowledgeStore {
             Set<ItemInfo> set = STORE.get(net);
             if (set != null) {
                 set.clear();
+                com.zhuyuhang.beyondemc.materialize.ItemMaterializer.invalidate(net);
                 net.setDirty();
             }
         }
@@ -121,6 +123,8 @@ public final class NetKnowledgeStore {
         synchronized (STORE) {
             STORE.computeIfAbsent(dst, k -> new HashSet<>()).addAll(from);
         }
+        dst.setDirty();
+        com.zhuyuhang.beyondemc.materialize.ItemMaterializer.invalidate(dst);
         BeyondEmc.LOGGER.info("[BeyondEMC] 网络合并：并入 {} 项已学习物品", from.size());
     }
 
@@ -170,6 +174,7 @@ public final class NetKnowledgeStore {
         }
         synchronized (STORE) {
             STORE.put(net, set);
+            com.zhuyuhang.beyondemc.materialize.ItemMaterializer.invalidate(net);
         }
         BeyondEmc.LOGGER.info("[BeyondEMC] 读回网络 {} 的已学习物品 {} 项{}",
                 net.getId(), set.size(), failed > 0 ? "（跳过 " + failed + " 项无法解析的）" : "");

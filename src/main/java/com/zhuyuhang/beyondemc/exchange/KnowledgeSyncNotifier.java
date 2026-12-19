@@ -1,82 +1,91 @@
 package com.zhuyuhang.beyondemc.exchange;
 
-import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
-import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
+import com.wintercogs.beyonddimensions.api.dimensionnet.*;
 import com.wintercogs.beyonddimensions.common.menu.DimensionsNetMenu;
+import com.zhuyuhang.beyondemc.BeyondEmc;
+import com.zhuyuhang.beyondemc.config.BeyondEmcConfig;
+import com.zhuyuhang.beyondemc.core.EmcAvailability;
+import com.zhuyuhang.beyondemc.emc.EmcDepositHandler;
+import com.zhuyuhang.beyondemc.knowledge.NetKnowledgeStore;
+import com.zhuyuhang.beyondemc.network.PanelPacket;
 import moze_intel.projecte.api.ItemInfo;
 import moze_intel.projecte.api.proxy.IEMCProxy;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
-import net.neoforged.neoforge.server.ServerLifecycleHooks;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import java.util.*;
 
-/**
- * 把"刚学会的新物品"增量推送给正在查看该网络的玩家。
- *
- * <p>由 {@code EmcDepositHandler} 在 {@code NetKnowledgeStore.learn(...)} 返回 true 时调用
- * —— 也就是**确实新学会了一个物品**，而不是重复存入。
- *
- * <p>只发给"此刻正开着该网络界面"的玩家：判断方式是看他的 {@code containerMenu}
- * 是不是 {@code DimensionsNetMenu}，且其 storage 反查回来的网络 id 一致
- * （{@code UnifiedStorage.getNet()}，`UnifiedStorage.java:69-73`）。
- * 这样既精确又省 —— 没有开界面的玩家不需要这个通知（他们打开界面时会收到全量）。
- */
 public final class KnowledgeSyncNotifier {
+    private static final int BATCH = 256;
+    public static void batches(List<KnowledgeSyncPacket.LearnedEntry> rows, boolean full,
+            java.util.function.BiConsumer<Boolean,List<KnowledgeSyncPacket.LearnedEntry>> receiver) {
+        for (int i=0;i<rows.size() || (i==0 && full);i+=BATCH) {
+            receiver.accept(i==0 && full,List.copyOf(rows.subList(i,Math.min(rows.size(),i+BATCH))));
+        }
+    }
+    private static final Map<DimensionsNet,Set<ItemInfo>> additions = new IdentityHashMap<>();
+    private static final Set<DimensionsNet> reset = Collections.newSetFromMap(new IdentityHashMap<>());
+    private static volatile boolean remapped;
+    private KnowledgeSyncNotifier() {}
 
-    private KnowledgeSyncNotifier() {
+    public static void notifyLearned(DimensionsNet net,ItemInfo info) {
+        if (net != null && !reset.contains(net)) additions.computeIfAbsent(net,k -> new LinkedHashSet<>()).add(info);
+    }
+    public static void resync(DimensionsNet net) {
+        reset.add(net);
+        additions.remove(net);
+    }
+    public static void notifyCleared(DimensionsNet net) { resync(net); }
+    public static void remapped() { remapped = true; }
+    public static void clear() {
+        remapped = false;
+        additions.clear();
+        reset.clear();
+        PanelPacket.invalidate();
     }
 
-    /**
-     * @param net  刚刚学会新物品的网络
-     * @param info 归一化过的物品身份
-     */
-    public static void notifyLearned(@Nullable DimensionsNet net, @NotNull ItemInfo info) {
-        if (net == null) {
-            return;
-        }
-        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-        if (server == null) {
-            return;
-        }
+    public static DimensionsNet viewing(ServerPlayer player) {
+        if (player.containerMenu instanceof DimensionsNetMenu menu && menu.storage instanceof UnifiedStorage storage)
+            return storage.getNet();
+        return null;
+    }
 
-        // 客户端要显示"能换出多少"，所以顺带把服务端算好的购买单价发过去
-        long unitPrice;
-        try {
-            unitPrice = IEMCProxy.INSTANCE.getValue(info);
-        } catch (Throwable t) {
-            unitPrice = 0L;
+    public static void flush(MinecraftServer server) {
+        boolean all = remapped;
+        remapped = false;
+        if (all) PanelPacket.invalidate();
+        if (!all && reset.isEmpty() && additions.isEmpty()) return;
+        var viewers = new IdentityHashMap<DimensionsNet,List<ServerPlayer>>();
+        for (var player : server.getPlayerList().getPlayers()) {
+            var net = viewing(player);
+            if (net!=null && (all || reset.contains(net) || additions.containsKey(net)))
+                viewers.computeIfAbsent(net,k -> new ArrayList<>()).add(player);
         }
-        KnowledgeSyncPacket.LearnedEntry entry = new KnowledgeSyncPacket.LearnedEntry(info, unitPrice);
+        viewers.forEach((net,players) -> send(players,net,all || reset.contains(net)));
+        reset.clear();
+        additions.clear();
+    }
 
-        int netId = net.getId();
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (isViewingNet(player, netId)) {
-                PacketDistributor.sendToPlayer(player, new KnowledgeLearnedPacket(netId, entry));
+    public static void open(ServerPlayer player, DimensionsNet net) { send(List.of(player),net,true); }
+
+    private static void send(List<ServerPlayer> players, DimensionsNet net, boolean full) {
+        var items = full ? NetKnowledgeStore.snapshot(net) : additions.get(net);
+        boolean allow = BeyondEmcConfig.allowInterfaceWithdraw() && EmcAvailability.isReady();
+        var rows = new ArrayList<KnowledgeSyncPacket.LearnedEntry>(items.size());
+        for (var info : items) {
+            long price=0;
+            try { price=IEMCProxy.INSTANCE.getValue(info); }
+            catch (RuntimeException ignored) { }
+            rows.add(new KnowledgeSyncPacket.LearnedEntry(info,price,
+                    allow && price>0 && EmcDepositHandler.skipReason(info.createStack())==null));
+        }
+        batches(rows,full,(initial,batch)->{
+            for (var player : players) {
+                if (initial) PacketDistributor.sendToPlayer(player,
+                        new KnowledgeSyncPacket(net.getId(),batch,BeyondEmc.isMaterializeActive()));
+                else PacketDistributor.sendToPlayer(player,new KnowledgeLearnedPacket(net.getId(),batch));
             }
-        }
-    }
-
-    public static void notifyCleared(DimensionsNet net) {
-        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-        if (server == null) return;
-        var empty = new KnowledgeSyncPacket(net.getId(), java.util.List.of(),
-                com.zhuyuhang.beyondemc.BeyondEmc.isMaterializeActive());
-        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-            if (isViewingNet(player, net.getId())) PacketDistributor.sendToPlayer(player, empty);
-        }
-    }
-
-    /** 该玩家此刻是否正开着指定网络 id 的界面。 */
-    private static boolean isViewingNet(@NotNull ServerPlayer player, int netId) {
-        if (!(player.containerMenu instanceof DimensionsNetMenu menu)) {
-            return false;
-        }
-        if (!(menu.storage instanceof UnifiedStorage storage)) {
-            return false;
-        }
-        DimensionsNet viewing = storage.getNet();
-        return viewing != null && viewing.getId() == netId;
+        });
+        if (full) for (var player:players) PanelPacket.settings(player,net,false);
     }
 }

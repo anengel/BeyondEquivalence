@@ -35,6 +35,16 @@ public abstract class UnifiedStorageExtractMixin {
             return original.call(key, amount, simulate, fuzzy);
         }
         UnifiedStorage storage = (UnifiedStorage) (Object) this;
+        if (key instanceof ItemStackKey item && storage.getNet()!=null) {
+            long stock = storage.getStackByKey(key).amount();
+            if (stock > 0 && stock < amount) {
+                KeyAmount actual = original.call(key,stock,simulate,false);
+                if (actual.amount()!=stock || !actual.key().equals(key)) return actual;
+                if (!simulate) com.zhuyuhang.beyondemc.materialize.ItemMaterializer.scheduleRefresh(storage.getNet());
+                long extra = InterfaceWithdrawService.supplement(storage.getNet(),item,amount-stock,simulate);
+                return new KeyAmount(key,stock+extra);
+            }
+        }
         var decision = InterfaceWithdrawService.beforeExtract(new KeyAmount(key, amount), storage.getNet(), simulate);
         if (decision.direct()) return decision.keyAmount();
         KeyAmount adjusted = decision.keyAmount();

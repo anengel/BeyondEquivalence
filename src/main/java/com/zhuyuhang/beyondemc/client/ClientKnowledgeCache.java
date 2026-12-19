@@ -18,9 +18,33 @@ public final class ClientKnowledgeCache {
 
     public static final class Entry {
         private final int netId;
+        public final com.zhuyuhang.beyondemc.network.NetworkData settings = new com.zhuyuhang.beyondemc.network.NetworkData();
+        public boolean manager;
+        public final Map<ItemInfo,Long> catalogue = new LinkedHashMap<>();
+        private final java.util.Set<ItemInfo> blocked = new java.util.HashSet<>();
+        public boolean automated(ItemInfo info) { return !blocked.contains(info); }
         private final Map<ItemInfo, Long> prices = new LinkedHashMap<>();
         private final Map<ItemInfo, Long> learned = Collections.unmodifiableMap(prices);
         private final Map<ItemInfo, Offer> offers = new LinkedHashMap<>();
+
+        private final java.util.Set<ItemInfo> added = new java.util.HashSet<>();
+        boolean rebuild = true;
+
+        Iterable<Offer> changes(boolean full, java.util.Set<ItemInfo> changed) {
+            if (full || rebuild) {
+                added.clear();
+                rebuild = false;
+                return offers.values();
+            }
+            added.addAll(changed);
+            var rows = new java.util.ArrayList<Offer>();
+            for (var id : added) {
+                var row = offers.get(id);
+                if (row != null) rows.add(row);
+            }
+            added.clear();
+            return rows;
+        }
 
         private Entry(int netId) {
             this.netId = netId;
@@ -28,6 +52,7 @@ public final class ClientKnowledgeCache {
 
         private void put(LearnedEntry entry) {
             ItemInfo info = entry.info();
+            if (entry.automated()) blocked.remove(info); else blocked.add(info);
             prices.put(info, entry.unitPrice());
             var stack = info.createStack();
             if (!stack.isEmpty()) {
@@ -37,11 +62,18 @@ public final class ClientKnowledgeCache {
 
         public int netId() { return netId; }
         public Map<ItemInfo, Long> learned() { return learned; }
-        Iterable<Offer> offers() { return offers.values(); }
+        public ItemStackKey key(ItemInfo info) { var row = offers.get(info); return row == null ? null : row.item(); }
     }
 
     private static @Nullable Entry current;
     private static boolean dirty;
+    private static boolean reset;
+
+    static boolean consumeFullReset() {
+        boolean full=reset;
+        reset=false;
+        return full;
+    }
 
     private ClientKnowledgeCache() {}
 
@@ -50,12 +82,14 @@ public final class ClientKnowledgeCache {
         Entry next = new Entry(netId);
         for (LearnedEntry entry : learned) next.put(entry);
         current = next;
+        reset = true;
         dirty = true;
     }
 
     public static void add(int netId, LearnedEntry entry) {
         if (current == null || current.netId() != netId) return;
         current.put(entry);
+        current.added.add(entry.info());
         dirty = true;
     }
 
@@ -65,6 +99,7 @@ public final class ClientKnowledgeCache {
 
     public static void clear() {
         current = null;
+        reset = false;
         dirty = false;
     }
 

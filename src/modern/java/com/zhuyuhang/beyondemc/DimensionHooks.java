@@ -39,7 +39,9 @@ public final class DimensionHooks {
                         && click.storage() instanceof UnifiedStorage && click.player() instanceof ServerPlayer
                         && (click.isLeft() || click.isRight()) && !click.drop()
                         && (click.clicked().key() instanceof EmcItemKey
-                        || (click.clicked().key() instanceof ItemStackKey && click.clicked().amount() == 0));
+                        || (click.clicked().key() instanceof ItemStackKey && (click.clicked().amount() == 0 || (click.menu().getCarried().isEmpty() &&
+                                com.zhuyuhang.beyondemc.knowledge.NetKnowledgeStore.knows(((UnifiedStorage)click.storage()).getNet(),
+                                moze_intel.projecte.api.ItemInfo.fromStack(((ItemStackKey)click.clicked().key()).getReadOnlyStack()))))));
             }
 
             @Override
@@ -50,7 +52,7 @@ public final class DimensionHooks {
                 ItemStack stack = key instanceof EmcItemKey entry
                         ? entry.info().createStack() : ((ItemStackKey) key).getReadOnlyStack();
                 long available = key instanceof EmcItemKey ? click.clicked().amount() : click.sent().amount();
-                int count = (int) Math.min(stack.getMaxStackSize(), available);
+                int count = key instanceof ItemStackKey && click.clicked().amount()>0 ? stack.getMaxStackSize() : (int) Math.min(stack.getMaxStackSize(), available);
                 if (click.requested() > 0) count = (int) Math.min(count, click.requested());
                 else if (!click.shift() && click.isRight()) count = (count + 1) / 2;
                 if (count <= 0) return true;

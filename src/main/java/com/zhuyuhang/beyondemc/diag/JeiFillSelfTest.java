@@ -97,12 +97,12 @@ public final class JeiFillSelfTest {
 
             long count = countOf(injected, new ItemStack(Items.DIAMOND));
             long avail = find(injected, new ItemStack(Items.DIAMOND));
-            // 真实条目只有 1 条（数量 5），不应再多出一条虚拟条目（100 = 819200/8192）
-            if (count == 1L && avail == 5L) {
-                out.add("OK   有真实库存不重复注入：钻石只保留真实条目 1 条（数量 5），未追加虚拟条目");
+            // 真实条目只有 1 条（数量 5），与可兑换数量合并（100 = 819200/8192）
+            if (count == 1L && avail == 105L) {
+                out.add("OK   有真实库存不重复注入：钻石合计 105，只保留一行");
                 ok++;
             } else {
-                out.add("FAIL 有真实库存不重复注入：条目数=" + count + "（期望 1） 数量=" + avail + "（期望 5）");
+                out.add("FAIL 有真实库存不重复注入：条目数=" + count + "（期望 1） 数量=" + avail + "（期望 105）");
             }
         } catch (Throwable t) {
             out.add("FAIL 有真实库存不重复注入：" + t);

@@ -117,6 +117,7 @@ public final class EmcDepositHandler {
         ItemInfo info = quote.info();
         long sell = quote.price();
         long emc = NetEmcAccessor.saturatingMultiply(sell, count);
+        com.zhuyuhang.beyondemc.network.NetworkData.of(net).record(net, "存入", com.zhuyuhang.beyondemc.network.NetworkData.id(info), emc);
         try {
             ItemInfo persistent = IEMCProxy.INSTANCE.getPersistentInfo(info);
             if (NetKnowledgeStore.learn(net, persistent)) {

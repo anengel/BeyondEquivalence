@@ -28,6 +28,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -62,6 +63,7 @@ public final class MixedStorageTest {
                     verify("inserted", false);
                     roundTrip(access);
                     verify("reloaded", false);
+                    benchmark();
                     capability();
                     withdraw();
                 }
@@ -78,6 +80,7 @@ public final class MixedStorageTest {
                     boundaries();
                     step=-1;
                     learnAfterBulkLoad(access);
+                    features(access,event.getServer());
                     filterOutput(access);
                     log("accounting=PASS zeroPreviews="+zeroPreviews+" missedTransfers="+missedTransfers);
                     log(zeroPreviews==0 && missedTransfers==0 ? "PASS" : "FAIL simulation/transfer");
@@ -151,6 +154,21 @@ public final class MixedStorageTest {
         net=DimensionsNet.load(Objects.requireNonNull(NbtIo.read(path)),access);
         var packet=new KnowledgeSyncPacket(net.getId(), rows.stream().filter(r->r.price()>0)
                 .map(r->new KnowledgeSyncPacket.LearnedEntry(r.info(),r.price())).toList(), true);
+        var received=new ArrayList<KnowledgeSyncPacket.LearnedEntry>();
+        int[] packets={0};
+        com.zhuyuhang.beyondemc.exchange.KnowledgeSyncNotifier.batches(packet.learned(),false,(first,batch)->{
+            check(!first && batch.size()<=256,"batch size");
+            var payload=new com.zhuyuhang.beyondemc.exchange.KnowledgeLearnedPacket(net.getId(),batch);
+            var bytes=new RegistryFriendlyByteBuf(Unpooled.buffer(),access);
+            var codec=com.zhuyuhang.beyondemc.exchange.KnowledgeLearnedPacket.STREAM_CODEC;
+            try {
+                codec.encode(bytes,payload);
+                received.addAll(codec.decode(bytes).entries());
+                packets[0]++;
+            } finally {bytes.release();}
+        });
+        check(received.equals(packet.learned()),"batch order");
+        log("learnedBatchPackets="+packets[0]);
         var buf=new RegistryFriendlyByteBuf(Unpooled.buffer(),access);
         try {
             KnowledgeSyncPacket.STREAM_CODEC.encode(buf,packet);
@@ -158,6 +176,19 @@ public final class MixedStorageTest {
             check(packet.equals(KnowledgeSyncPacket.STREAM_CODEC.decode(buf)) && !buf.isReadable(),"sync codec");
             log("nbtBytes="+Files.size(path)+" knowledgePacketBytes="+size);
         } finally {buf.release();}
+    }
+
+    private static void benchmark() {
+        long[] elapsed = new long[100];
+        for (int i=-30;i<elapsed.length;i++) {
+            if ((i&1)==0) NetEmcAccessor.addEmc(net,8192); else NetEmcAccessor.spendEmc(net,8192);
+            long start=System.nanoTime();
+            ItemMaterializer.refresh(net);
+            if (i>=0) elapsed[i]=(System.nanoTime()-start)/1000;
+        }
+        Arrays.sort(elapsed);
+        log("benchmark types="+2*N+" refresh_us p50="+elapsed[49]+" p95="+elapsed[94]);
+        verify("bench",false);
     }
 
     private static void capability() {
@@ -209,6 +240,82 @@ public final class MixedStorageTest {
             check(actual()==balance,"drain balance "+r.info());
         }
         log("drainViaMaterialized="+viaMaterialized+" byKey="+(rows.size()-viaMaterialized));
+    }
+
+    private static void features(RegistryAccess access,net.minecraft.server.MinecraftServer server) throws Exception {
+        var copy=DimensionsNet.load(Objects.requireNonNull(NbtIo.read(Path.of("mixed-network.dat"))),access);
+        var dispatcher=server.getCommands().getDispatcher();
+        var user=server.createCommandSourceStack().withPermission(0);
+        var admin=user.withPermission(2);
+        for (String path : List.of("emc add","emc spend","knowledge clear","materialize clear","materialize rebuild","selftest","ping","cannon")) {
+            var command=dispatcher.findNode(List.of(("beyondemc "+path).split(" ")));
+            check(!command.canUse(user) && command.canUse(admin),"permissions "+path);
+        }
+        for (String path : List.of("emc query","knowledge list","why","exchange")) {
+            check(dispatcher.findNode(List.of(("beyondemc "+path).split(" "))).canUse(user),"member "+path);
+        }
+        log("permissions adminOnly=8 member=4");
+        var data=com.zhuyuhang.beyondemc.network.NetworkData.of(copy);
+        var row=rows.stream().filter(r->r.price()==N).findFirst().orElseThrow();
+        var key=row.key();
+        String id=com.zhuyuhang.beyondemc.network.NetworkData.id(row.info());
+        var player=FakePlayerFactory.getMinecraft(server.overworld());
+        copy.setOwner(player.getUUID());
+        long before=NetEmcAccessor.getEmc(copy);
+        if (cap<N) {
+            check(!ItemMaterializer.currentEntries(copy).containsKey(row.info()),"unexpected materialization");
+            check(Grid.fill(player,copy,key),"JEI grid fill");
+            check(NetEmcAccessor.getEmc(copy)==before-2*N,"JEI grid charge");
+            log("unmaterializedJEI serverGrid=2 emcCost="+(2*N));
+            player.containerMenu=player.inventoryMenu;
+        }
+        data.pin(id,true);
+        data.changed(copy);
+        ItemMaterializer.refresh(copy);
+        check(ItemMaterializer.currentEntries(copy).containsKey(row.info()),"priority");
+        data.setKeep(id,10);
+        var storage=copy.getUnifiedStorage();
+        long start=NetEmcAccessor.getEmc(copy);
+        check(storage.insert(key,15,true).amount()==0 && NetEmcAccessor.getEmc(copy)==start,"keep simulation");
+        check(storage.insert(key,15,false).amount()==0 && storage.getStackByKey(key).amount()==10
+                && NetEmcAccessor.getEmc(copy)==start+5*N,"keep and convert");
+        data.setReserve(start+2*N);
+        check(storage.extract(key,64,true,false).amount()==13 && storage.getStackByKey(key).amount()==10,"mixed preview");
+        check(storage.extract(key,64,false,false).amount()==13 && NetEmcAccessor.getEmc(copy)==data.reserve(),"mixed debit");
+        check(storage.extract(key,1,true,false).amount()==0,"reserve");
+        data.setKeep(id,-1);
+        check(storage.insert(key,3,false).amount()==0 && storage.getStackByKey(key).amount()==3,"physical only");
+        var loaded=DimensionsNet.load(copy.save(new CompoundTag(),access),access);
+        var saved=com.zhuyuhang.beyondemc.network.NetworkData.of(loaded);
+        check(saved.pinned(id) && saved.keep(id)==-1 && saved.reserve()==data.reserve()
+                && saved.lines().size()==200,"saved rules and ledger");
+        NetEmcAccessor.spendEmc(copy,NetEmcAccessor.getEmc(copy)-4*N);
+        var result=com.zhuyuhang.beyondemc.exchange.ExchangeService.pickupToCursor(player,copy,key.getReadOnlyStack(),64);
+        check(result.given()==7 && result.spent()==4*N && NetEmcAccessor.getEmc(copy)==0,"cursor mixed "+result);
+        player.containerMenu.setCarried(ItemStack.EMPTY);
+        NetEmcAccessor.addEmc(copy,4*N);
+        result=com.zhuyuhang.beyondemc.exchange.ExchangeService.exchange(player,copy,key.getReadOnlyStack(),64);
+        check(result.given()==4 && result.spent()==4*N && NetEmcAccessor.getEmc(copy)==0,"shift "+result);
+        player.getInventory().clearContent();
+        var target=new DimensionsNet(true);
+        var source=new DimensionsNet(true);
+        var settings=com.zhuyuhang.beyondemc.network.NetworkData.of(source);
+        settings.setKeep(id,-1);
+        source.getUnifiedStorage().insert(key,3,false);
+        check(!NetKnowledgeStore.knows(source,row.info()),"only physical should not learn");
+        settings.setKeep(id,0);
+        settings.setReserve(15);
+        settings.pin(id,true);
+        var diamond=new ItemStackKey(new ItemStack(Items.DIAMOND));
+        source.getUnifiedStorage().insert(diamond,1,false);
+        target.mergeOtherNet(source);
+        var combined=com.zhuyuhang.beyondemc.network.NetworkData.of(target);
+        check(target.getUnifiedStorage().getStackByKey(key).amount()==3 && NetEmcAccessor.getEmc(target)==8192
+                && !NetKnowledgeStore.knows(target,row.info()),"merge converted physical stock");
+        check(NetKnowledgeStore.knows(target,ItemInfo.fromItem(Items.DIAMOND))
+                && combined.reserve()==15 && combined.pinned(id),"merge knowledge and settings");
+        log("merge preserved=3 emc=8192 knowledge=true");
+        log("features priority=true mixed=13 ledger=200 cursor=7 shift=4");
     }
 
     private static void learnAfterBulkLoad(RegistryAccess access) throws Exception {

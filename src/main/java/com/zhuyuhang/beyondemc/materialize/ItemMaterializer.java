@@ -27,7 +27,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.ToLongFunction;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 /**
  * 物化的**唯一收口**：把"已学习但无库存"的物品真实写进网络的 {@code UnifiedStorage}。
@@ -144,6 +144,7 @@ public final class ItemMaterializer {
     }
 
     public static void reset() {
+        ORDER.clear();
         PENDING.clear();
         OBSERVED.clear();
         REFRESH_COUNT.set(0);
@@ -201,16 +202,7 @@ public final class ItemMaterializer {
             }
 
             long emc = NetEmcAccessor.getEmc(net);
-            ToLongFunction<ItemInfo> price = ItemMaterializer::buyPrice;
-            ToLongFunction<ItemInfo> stock = info -> realStock(storage, info);
-
-            Map<ItemInfo, Long> want = MaterializeMath.solve(
-                    emc,
-                    NetKnowledgeStore.snapshot(net),
-                    price,
-                    stock,
-                    BeyondEmcConfig.maxMaterializedItems());
-
+            Map<ItemInfo, Long> want = desiredEntries(net);
             applyWant(net, want);
 
             long seq = REFRESH_COUNT.incrementAndGet();
@@ -230,6 +222,7 @@ public final class ItemMaterializer {
      * "价格重映射"与"读档后修复"两件事，因为 EMC 表只有到那时才就绪。
      */
     public static void refreshAll() {
+        ORDER.clear();
         try {
             Set<DimensionsNet> nets = Collections.newSetFromMap(new IdentityHashMap<>());
             nets.addAll(snapshotObserved());
@@ -379,12 +372,43 @@ public final class ItemMaterializer {
         if (storage == null) {
             return Map.of();
         }
-        return MaterializeMath.solve(
-                NetEmcAccessor.getEmc(net),
-                NetKnowledgeStore.snapshot(net),
-                ItemMaterializer::buyPrice,
-                info -> realStock(storage, info),
-                BeyondEmcConfig.maxMaterializedItems());
+        long balance = NetEmcAccessor.getEmc(net);
+        if (balance == 0) return Map.of();
+        var order = ORDER.computeIfAbsent(net, ItemMaterializer::order);
+        int limit = BeyondEmcConfig.maxMaterializedItems();
+        Map<ItemInfo,Long> result = new LinkedHashMap<>();
+        for (Candidate row : order) {
+            if (row.price > balance) {
+                if (row.pinned) continue;
+                break;
+            }
+            if (storage.getStackByKey(row.key).amount() > 0) continue;
+            result.put(row.info, balance / row.price);
+            if (result.size() >= limit) break;
+        }
+        return result;
+    }
+
+    // 服务端刷新线程复用排序与键，余额和实物数量始终从当前网络读取。
+    private record Candidate(ItemInfo info, ItemStackKey key, long price, boolean pinned, String id) {}
+    private static final Map<DimensionsNet,List<Candidate>> ORDER = new java.util.WeakHashMap<>();
+
+    public static void invalidate(DimensionsNet net) { ORDER.remove(net); }
+
+    private static List<Candidate> order(DimensionsNet net) {
+        var data = com.zhuyuhang.beyondemc.network.NetworkData.of(net);
+        var result = new java.util.ArrayList<Candidate>();
+        for (ItemInfo info : NetKnowledgeStore.snapshot(net)) {
+            long price = buyPrice(info);
+            if (price <= 0) continue;
+            var key = new ItemStackKey(info.createStack());
+            String id = BuiltInRegistries.ITEM.getKey(key.getSource()).toString();
+            result.add(new Candidate(info,key,price,data.pinned(id),id));
+        }
+        result.sort(java.util.Comparator.comparing(Candidate::pinned).reversed()
+                .thenComparingLong(Candidate::price).thenComparing(Candidate::id)
+                .thenComparing(row -> row.info.toString()));
+        return result;
     }
 
     /** 观测量：累计 refresh 次数（诊断用）。 */
@@ -400,16 +424,6 @@ public final class ItemMaterializer {
     private static long buyPrice(ItemInfo info) {
         try {
             return IEMCProxy.INSTANCE.getValue(info);
-        } catch (Throwable t) {
-            return 0L;
-        }
-    }
-
-    /** 该物品在网络里的真实库存量（用与 BD 相同的 ItemStackKey 语义查询）。 */
-    private static long realStock(UnifiedStorage storage, ItemInfo info) {
-        try {
-            ItemStackKey key = new ItemStackKey(info.createStack());
-            return storage.getStackByKey(key).amount();
         } catch (Throwable t) {
             return 0L;
         }

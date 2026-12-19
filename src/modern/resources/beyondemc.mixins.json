@@ -8,6 +8,7 @@
     "ClientNetStorageAccessor",
     "DimensionsNetMixin",
     "ItemUnifiedStorageHandlerMixin",
+    "ModernDepositMixin",
     "UnifiedStorageExtractMixin"
   ],
   "client": [

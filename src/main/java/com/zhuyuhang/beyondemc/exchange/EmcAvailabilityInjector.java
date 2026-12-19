@@ -47,8 +47,8 @@ import java.util.Set;
  *       直接从入参里读，不额外发包。</li>
  * </ul>
  *
- * <p>可兑换数量 = {@code floor(网络EMC ÷ 购买价)}，与
- * {@code InterfaceWithdrawService}、{@code VirtualEntryProvider} 用的是**同一个公式、同一份单价**。
+ * <p>JEI 可额外使用的数量按扣除自动化保底后的余额计算。服务端逐项标注是否允许兑换。
+ * 即使没有物化条目也可以填充，实物和虚拟数量只在临时材料列表中相加。
  */
 public final class EmcAvailabilityInjector {
 
@@ -56,7 +56,7 @@ public final class EmcAvailabilityInjector {
     }
 
     /**
-     * 返回一个**新列表** = 原列表 + 「已学会但无库存」物品的虚拟可用条目。
+     * 返回一个**新列表** = 实物库存 + 所有获准兑换的已学材料数量。
      *
      * <p>刻意不改入参：{@code storage} 是 BD 的客户端存储列表，
      * 往里写会污染真实镜像（下一次 delta 同步就会把它冲掉，而且可能被当成真实库存）。
@@ -73,23 +73,24 @@ public final class EmcAvailabilityInjector {
             return storage;
         }
 
-        long emc = readNetworkEmc(storage);
+        long emc = Math.max(0L,readNetworkEmc(storage)-entry.settings.reserve());
         if (emc <= 0L) {
             return storage;
         }
 
         // 已有的真实物品条目。用**精确到组件**的匹配，理由与 VirtualEntryProvider 相同：
         // 附魔钻石剑与普通钻石剑是两种东西，不能因为前者在库存里就不给后者虚拟可用量。
-        Set<ItemStackKey> present = new HashSet<>();
+        var present = new java.util.HashMap<ItemStackKey,Integer>();
+        int index=0;
         for (KeyAmount ka : storage) {
-            if (ka != null && ka.key() instanceof ItemStackKey key) {
-                present.add(key);
-            }
+            if (ka != null && ka.key() instanceof ItemStackKey key) present.put(key,index);
+            index++;
         }
 
         List<KeyAmount> out = null;
         int added = 0;
         for (Map.Entry<ItemInfo, Long> e : entry.learned().entrySet()) {
+            if (!entry.automated(e.getKey())) continue;
             long unitPrice = e.getValue() == null ? 0L : e.getValue();
             if (unitPrice <= 0L) {
                 continue; // 服务端没给价（该物品当前没有 EMC 价值）
@@ -98,18 +99,14 @@ public final class EmcAvailabilityInjector {
             if (affordable <= 0L) {
                 continue; // 买不起 → 不注入（0 数量条目没有意义）
             }
-            ItemStack canonical = e.getKey().createStack();
-            if (canonical.isEmpty()) {
-                continue;
-            }
-            ItemStackKey key = new ItemStackKey(canonical);
-            if (present.contains(key)) {
-                continue; // 有真实库存 → 交给真实条目，不重复注入
-            }
-            if (out == null) {
-                out = new ArrayList<>(storage);
-            }
-            out.add(new KeyAmount(key, affordable));
+            ItemStackKey key = entry.key(e.getKey());
+            if (key == null) continue;
+            if (out == null) out = new ArrayList<>(storage);
+            Integer slot = present.get(key);
+            if (slot != null) {
+                long total = com.zhuyuhang.beyondemc.emc.NetEmcAccessor.saturatingAdd(out.get(slot).amount(),affordable);
+                out.set(slot,new KeyAmount(key,total));
+            } else out.add(new KeyAmount(key,affordable));
             added++;
         }
 
