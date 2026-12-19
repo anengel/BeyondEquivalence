@@ -7,7 +7,9 @@ const limit = Number(process.argv[3] || 512)
 if (!['modern','legacy'].includes(variant) || ![512,4096].includes(limit)) throw Error('Use legacy|modern [512|4096]')
 const n = Number(process.argv[4]||3000)
 if (![3000,5000].includes(n)) throw Error('Expected 3000 or 5000 items per group')
-const dir = 'runs/mixed-' + variant + '-' + limit + '-' + n
+const restart = process.env.BEYONDEMC_RESTART
+if(restart && !/^\d+$/.test(restart)) throw Error('Use numeric restart test ID')
+const dir = restart ? 'runs/restart-'+variant+'-'+restart : 'runs/mixed-' + variant + '-' + limit + '-' + n
 fs.mkdirSync(dir + '/config/ProjectE', {recursive: true})
 if (!/^eula=true\s*$/m.test(fs.readFileSync('run/eula.txt','utf8'))) throw Error('No accepted development EULA')
 fs.copyFileSync('run/eula.txt',dir+'/eula.txt')
@@ -18,6 +20,7 @@ fs.writeFileSync(dir+'/config/ProjectE/custom_emc.json', JSON.stringify({entries
 const log=fs.createWriteStream(dir+'/mixed.log')
 const args=['runServer','-PtestN='+n,'--offline','--console=plain','-Pisolated','-PwithCreate','-PtestLimit='+limit,'-I','tools/mixed-storage/test.gradle']
 if(process.env.BEYONDEMC_STORAGE_TEST==='1') args.push('-PstorageTest')
+if(restart) args.push('-PrestartTest='+restart)
 if(variant==='modern') args.push('-Pmodern')
 const child=spawn('cmd.exe',['/d','/c','tools\\gradlew-here.cmd',...args],{windowsHide:true})
 let started=false,ended=false,passed=false

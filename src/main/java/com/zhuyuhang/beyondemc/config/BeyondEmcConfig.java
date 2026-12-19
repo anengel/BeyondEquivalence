@@ -154,6 +154,8 @@ public final class BeyondEmcConfig {
      * <p>超出时按"价格升序 + 物品注册名"确定性取前 N。存在的理由：BD 界面列表有
      * {@code getLines() * 9} 的硬上限（架构风险 R7），且条目数会放大同步包体积。
      */
+    public static int craftRate() { return get(() -> SERVER.craftRate.get(),8); }
+
     public static int maxMaterializedItems() {
         return get(() -> SERVER.maxMaterializedItems.get(), 512);
     }
@@ -182,10 +184,11 @@ public final class BeyondEmcConfig {
         public final ModConfigSpec.EnumValue<FeedbackMode> exchangeFeedback;
         public final ModConfigSpec.BooleanValue materializeItems;
         public final ModConfigSpec.EnumValue<MaterializeMode> materializeMode;
-        public final ModConfigSpec.IntValue maxMaterializedItems;
+        public final ModConfigSpec.IntValue maxMaterializedItems, craftRate;
 
         @SuppressWarnings("unchecked")
         Server(ModConfigSpec.Builder builder) {
+            craftRate=builder.comment("每个网络每刻最多执行的工作台配方次数").defineInRange("craftRate",8,1,256);
             builder.comment("Beyond EMC —— 服务端配置").push("deposit");
             enableEmcDeposit = builder
                     .comment("存入物品时，把有 EMC 价值的物品折算成网络 EMC。关闭则全部按原逻辑入库。")

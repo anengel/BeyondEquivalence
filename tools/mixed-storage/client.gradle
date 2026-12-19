@@ -6,6 +6,8 @@ allprojects {
         def variant = providers.gradleProperty('modern').isPresent() ? 'modern' : 'legacy'
         def n = providers.gradleProperty('testN').getOrElse('3000')
         neoForge.runs.client.systemProperty('mixed.count', n)
+        def preview=file("runs/mixed-${variant}-512-${n}/craft-view.nbt")
+        if(preview.exists()) neoForge.runs.client.systemProperty('mixed.preview', preview.absolutePath)
         neoForge.runs.client.gameDirectory.set(file("runs/search-${variant}"))
         sourceSets.main.java.srcDir('tools/mixed-storage/client')
         sourceSets.main.java.srcDir('tools/mixed-storage/java')

@@ -91,7 +91,15 @@ public class SearchTest {
                 screen.mouseClicked(x+150,y+12,0);
             }
             if(frames<27) return;
-            screenshot(mc,"devices");
+            if(frames==27){
+                screenshot(mc,"devices");
+                com.zhuyuhang.beyondemc.client.CraftScreenTest.open(mc);
+            }
+            if(frames<34)return;
+            if(frames==34)screenshot(mc,"craft");
+            com.zhuyuhang.beyondemc.client.CraftScreenTest.interact(mc,frames);
+            if(frames<42)return;
+            BeyondEmc.LOGGER.info("SEARCH_TEST craft ghost={} fold=true select=true search=true serverPreview={}",net.neoforged.fml.ModList.get().isLoaded("jei"),System.getProperty("mixed.preview")!=null);
             BeyondEmc.LOGGER.info("SEARCH_TEST PASS");
         } catch(Throwable t) {
             BeyondEmc.LOGGER.error("SEARCH_TEST FAIL",t);
@@ -179,21 +187,23 @@ public class SearchTest {
         var view=new ClientNetStorage(source);
         var hidden=new ItemStackKey(info("priced_"+(TestItems.N-1)).createStack());
         check(!source.hasStack(hidden) && !source.hasStack(new EmcItemKey(ItemInfo.fromStack(hidden.getReadOnlyStack()))),"hidden material precondition");
-        check(RecipeCheck.accepts(source.getStorage(),hidden),"hidden JEI ingredient not detected");
-        ClientKnowledgeCache.get().settings.setReserve(150391708-TestItems.N);
-        check(!RecipeCheck.accepts(source.getStorage(),hidden),"JEI must respect reserve");
-        var withStock=new ArrayList<>(source.getStorage());
-        withStock.add(new com.wintercogs.beyonddimensions.api.storage.key.KeyAmount(hidden,1));
-        check(RecipeCheck.accepts(withStock,hidden),"JEI must combine 1 real + 1 purchased");
-        check(withStock.getLast().amount()==1,"JEI modified stock");
-        ClientKnowledgeCache.get().settings.setReserve(0);
-        ClientKnowledgeCache.add(7,new LearnedEntry(info("priced_"+(TestItems.N-1)),TestItems.N,false));
-        check(!RecipeCheck.accepts(source.getStorage(),hidden),"blocked JEI ingredient");
-        check(!RecipeCheck.accepts(withStock,hidden),"JEI must not supplement blocked stock");
-        withStock.set(withStock.size()-1,new com.wintercogs.beyonddimensions.api.storage.key.KeyAmount(hidden,2));
-        check(RecipeCheck.accepts(withStock,hidden),"JEI must use blocked item's real stock");
-        ClientKnowledgeCache.add(7,entries.getLast());
-        BeyondEmc.LOGGER.info("SEARCH_TEST JEI unmaterialized=true reserve=true blocked=true mixed=true stockOnly=true");
+        if(net.neoforged.fml.ModList.get().isLoaded("jei")){
+            check(RecipeCheck.accepts(source.getStorage(),hidden),"hidden JEI ingredient not detected");
+            ClientKnowledgeCache.get().settings.setReserve(150391708-TestItems.N);
+            check(!RecipeCheck.accepts(source.getStorage(),hidden),"JEI must respect reserve");
+            var withStock=new ArrayList<>(source.getStorage());
+            withStock.add(new com.wintercogs.beyonddimensions.api.storage.key.KeyAmount(hidden,1));
+            check(RecipeCheck.accepts(withStock,hidden),"JEI must combine 1 real + 1 purchased");
+            check(withStock.getLast().amount()==1,"JEI modified stock");
+            ClientKnowledgeCache.get().settings.setReserve(0);
+            ClientKnowledgeCache.add(7,new LearnedEntry(info("priced_"+(TestItems.N-1)),TestItems.N,false));
+            check(!RecipeCheck.accepts(source.getStorage(),hidden),"blocked JEI ingredient");
+            check(!RecipeCheck.accepts(withStock,hidden),"JEI must not supplement blocked stock");
+            withStock.set(withStock.size()-1,new com.wintercogs.beyonddimensions.api.storage.key.KeyAmount(hidden,2));
+            check(RecipeCheck.accepts(withStock,hidden),"JEI must use blocked item's real stock");
+            ClientKnowledgeCache.add(7,entries.getLast());
+            BeyondEmc.LOGGER.info("SEARCH_TEST JEI unmaterialized=true reserve=true blocked=true mixed=true stockOnly=true");
+        }
         budgets();
         int all=search(view,"");
         var changed=new ItemStackKey(info("plain_1").createStack());

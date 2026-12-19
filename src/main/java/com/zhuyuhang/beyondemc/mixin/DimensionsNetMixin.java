@@ -4,6 +4,7 @@ import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.zhuyuhang.beyondemc.knowledge.NetKnowledgeStore;
 import com.zhuyuhang.beyondemc.materialize.ItemMaterializer;
 import net.minecraft.core.HolderLookup;
+import com.zhuyuhang.beyondemc.craft.Workshop;
 import com.zhuyuhang.beyondemc.network.NetworkData;
 import net.minecraft.nbt.CompoundTag;
 import org.spongepowered.asm.mixin.Mixin;
@@ -36,6 +37,7 @@ public abstract class DimensionsNetMixin {
     @Inject(method = "load", at = @At("RETURN"), require = 0)
     private static void beyondemc$readKnowledge(CompoundTag tag, HolderLookup.Provider registryAccess,
                                                CallbackInfoReturnable<DimensionsNet> cir) {
+        Workshop.load(cir.getReturnValue(),tag,registryAccess);
         NetKnowledgeStore.readInto(cir.getReturnValue(), tag);
         NetworkData.of(cir.getReturnValue()).read(tag.getCompound(NetworkData.KEY));
         // 0.3.0：顺便登记这个网络，供 EMCRemapEvent 时的批量物化刷新遍历。
@@ -48,6 +50,7 @@ public abstract class DimensionsNetMixin {
     @Inject(method = "save", at = @At("RETURN"), require = 0)
     private void beyondemc$writeKnowledge(CompoundTag tag, HolderLookup.Provider registryAccess,
                                          CallbackInfoReturnable<CompoundTag> cir) {
+        Workshop.save((DimensionsNet)(Object)this,cir.getReturnValue(),registryAccess);
         NetKnowledgeStore.writeTo(cir.getReturnValue(), (DimensionsNet) (Object) this);
         cir.getReturnValue().put(NetworkData.KEY,NetworkData.of((DimensionsNet)(Object)this).save(true));
     }
@@ -59,6 +62,7 @@ public abstract class DimensionsNetMixin {
      */
     @Inject(method = "mergeOtherNet", at = @At("HEAD"), require = 0)
     private void beyondemc$mergeKnowledge(DimensionsNet otherNet, CallbackInfo ci) {
+        Workshop.merge((DimensionsNet)(Object)this,otherNet);
         NetKnowledgeStore.merge((DimensionsNet) (Object) this, otherNet);
         NetworkData.of((DimensionsNet)(Object)this).merge(NetworkData.of(otherNet));
     }

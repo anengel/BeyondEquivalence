@@ -18,6 +18,10 @@ public final class GuideButton {
         if (!(event.getScreen() instanceof AbstractContainerScreen<?> screen)
                 || !(screen.getMenu() instanceof DimensionsNetMenu menu) || menu.clientNetStorage==null) return;
         int x=Math.max(2,screen.getGuiLeft()-68);
+        event.addListener(Button.builder(Component.literal("合成"),button -> {
+            if (ClientKnowledgeCache.get()!=null)
+                Minecraft.getInstance().pushGuiLayer(new CraftScreen());
+        }).bounds(x,Math.max(2,screen.getGuiTop()+6)+20,36,18).build());
         event.addListener(Button.builder(Component.literal("图鉴"),button -> {
             if (ClientKnowledgeCache.get()!=null)
                 Minecraft.getInstance().pushGuiLayer(new GuideScreen(menu.storage));

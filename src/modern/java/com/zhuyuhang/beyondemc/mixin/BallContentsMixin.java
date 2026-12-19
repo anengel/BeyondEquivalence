@@ -23,6 +23,7 @@ abstract class BallContentsMixin {
     private long beyondemc$contents(@Coerce Object txn,IStackKey<?> key,long count,@Coerce Object path,Operation<Long> original) {
         if (!(key instanceof ItemStackKey item) || storage.getNet()==null) return original.call(txn,key,count,path);
         long target=NetworkData.of(storage.getNet()).keep(BuiltInRegistries.ITEM.getKey(item.getSource()).toString());
+        target=com.zhuyuhang.beyondemc.craft.Workshop.retention(storage.getNet(),item,target);
         long held=target<0 ? count : Math.min(count,Math.max(0,target-amountOf(key)));
         if (held==0) return original.call(txn,key,count,path);
         long accepted=add(key,held);

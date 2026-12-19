@@ -62,6 +62,13 @@ public final class MixedStorageTest {
     public static void tick(ServerTickEvent.Pre event) {
         if (!EmcAvailability.isReady() || step < 0) return;
         try {
+            if(Boolean.getBoolean("mixed.restart")){
+                if(com.zhuyuhang.beyondemc.craft.CraftingTest.restart(event.getServer(),step++)){
+                    step=-1;
+                    log("PASS restart");
+                }
+                return;
+            }
             var access = event.getServer().registryAccess();
             switch (step++) {
                 case 0 -> insert();
@@ -95,6 +102,7 @@ public final class MixedStorageTest {
                     devices(event.getServer());
                     if(Boolean.getBoolean("mixed.storage")) Class.forName("com.zhuyuhang.beyondemc.mixedtest.StorageCheck")
                             .getDeclaredMethod("test",net.minecraft.server.MinecraftServer.class).invoke(null,event.getServer());
+                    com.zhuyuhang.beyondemc.craft.CraftingTest.run(event.getServer());
                     log("accounting=PASS zeroPreviews="+zeroPreviews+" missedTransfers="+missedTransfers);
                     log(zeroPreviews==0 && missedTransfers==0 ? "PASS" : "FAIL simulation/transfer");
                 }

@@ -71,12 +71,17 @@ public class BeyondEmc {
         // 网络包（兑换请求 C2S；阶段 5 的界面注入会发它）
         modEventBus.addListener(this::onRegisterPayloads);
 
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.OnDatapackSyncEvent event) -> {
+            if(event.getPlayer()==null) com.zhuyuhang.beyondemc.craft.Plan.reset();
+        });
         DimensionHooks.register();
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) -> {
+            com.zhuyuhang.beyondemc.craft.Workshop.tick(event.getServer());
             ItemMaterializer.flushPending();
             KnowledgeSyncNotifier.flush(event.getServer());
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent event) -> {
+            com.zhuyuhang.beyondemc.craft.Workshop.reset();
             ItemMaterializer.reset();
             KnowledgeSyncNotifier.clear();
             NetworkData.reset();
@@ -100,7 +105,8 @@ public class BeyondEmc {
     }
 
     private void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("3");
+        var registrar = event.registrar("4");
+        com.zhuyuhang.beyondemc.craft.CraftPackets.register(registrar);
         registrar.playToClient(PanelPacket.TYPE, PanelPacket.CODEC, PanelPacket::handle);
         registrar.playToServer(PanelAction.TYPE, PanelAction.CODEC, PanelAction::handle);
         registrar.playToServer(

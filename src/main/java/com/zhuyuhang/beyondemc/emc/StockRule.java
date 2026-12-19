@@ -19,6 +19,7 @@ public final class StockRule {
         var net = storage.getNet();
         if (net == null || count <= 0 || MintingGuard.isMinting() || SURPLUS.get()!=null) return null;
         long target = NetworkData.of(net).keep(BuiltInRegistries.ITEM.getKey(key.getSource()).toString());
+        target=com.zhuyuhang.beyondemc.craft.Workshop.retention(storage.getNet(),key,target);
         if (target == 0) return null;
         if (target > 0 && EmcDepositHandler.quote(new KeyAmount(key,count),net).info()==null) return null;
         long stock = storage.getStackByKey(key).amount();
