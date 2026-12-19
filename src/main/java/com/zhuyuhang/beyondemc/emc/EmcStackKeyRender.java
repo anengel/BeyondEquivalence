@@ -3,7 +3,7 @@ package com.zhuyuhang.beyondemc.emc;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackRender;
-import com.wintercogs.beyonddimensions.util.StringFormat;
+import com.zhuyuhang.beyondemc.DimensionHooks;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -94,7 +94,7 @@ public class EmcStackKeyRender implements IStackRender {
         if (count < 0) {
             return "";
         }
-        return StringFormat.formatCount(count);
+        return DimensionHooks.formatCount(count);
     }
 
     @Override

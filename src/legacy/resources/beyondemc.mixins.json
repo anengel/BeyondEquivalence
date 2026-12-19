@@ -6,16 +6,16 @@
   "mixins": [
     "AbstractUnorderedStorageLoadMixin",
     "ClientNetStorageAccessor",
-    "DimensionsNetMenuMixin",
     "DimensionsNetMixin",
     "ItemUnifiedStorageHandlerMixin",
-    "UnifiedStorageExtractMixin"
+    "UnifiedStorageExtractMixin",
+    "LegacyDepositMixin"
   ],
   "client": [
-    "BDBaseGUIMixin"
+    "BDBaseGUIMixin",
+    "ClientNetStorageMixin"
   ],
-  "server": [
-  ],
+  "server": [],
   "injectors": {
     "defaultRequire": 0
   }

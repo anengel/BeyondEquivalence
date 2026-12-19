@@ -1,0 +1,13 @@
+allprojects {
+    afterEvaluate {
+        if (!providers.gradleProperty('isolated').isPresent() || gradle.startParameter.taskNames != ['runClient']) {
+            throw new GradleException("Search tests require runClient -Pisolated")
+        }
+        def variant = providers.gradleProperty('modern').isPresent() ? 'modern' : 'legacy'
+        neoForge.runs.client.gameDirectory.set(file("runs/search-${variant}"))
+        sourceSets.main.java.srcDir('tools/mixed-storage/client')
+        sourceSets.main.java.srcDir('tools/mixed-storage/java')
+        sourceSets.main.java.exclude('MixedStorageTest.java')
+        tasks.named('jar') { exclude '**/mixedtest/**' }
+    }
+}

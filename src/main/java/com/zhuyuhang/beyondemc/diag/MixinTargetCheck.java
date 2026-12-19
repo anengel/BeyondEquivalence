@@ -46,7 +46,10 @@ public final class MixinTargetCheck {
      * <p>{@code params} 为 null 表示查字段（与 {@link #TARGETS} 同约定）。
      */
     private static final List<OptionalTarget> OPTIONAL_TARGETS = List.of(
-            new OptionalTarget("jei",
+            com.zhuyuhang.beyondemc.DimensionHooks.MODERN
+                    ? new OptionalTarget("jei", "com.wintercogs.beyonddimensions.client.recipe.RecipeFillPlan$Pool",
+                            "capture", "com.wintercogs.beyonddimensions.common.menu.DimensionsNetMenu", "java.util.List")
+                    : new OptionalTarget("jei",
                     "com.wintercogs.beyonddimensions.integration.module.jei.transfer.TransferHelper",
                     "transferRecipe",
                     "java.util.List", "java.util.List", "java.util.List",
@@ -91,11 +94,8 @@ public final class MixinTargetCheck {
             new Target("com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet",
                     false, "mergeOtherNet",
                     "com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet"),
-            // 界面列表注入（buildIndexList HEAD + updateViewerStorage RETURN）
-            new Target("com.wintercogs.beyonddimensions.common.menu.DimensionsNetMenu",
-                    false, "buildIndexList"),
-            new Target("com.wintercogs.beyonddimensions.common.menu.DimensionsNetMenu",
-                    false, "updateViewerStorage", "boolean"),
+            new Target("com.wintercogs.beyonddimensions.common.menu.widget.ClientNetStorage",
+                    true, "resolvePendingOrAllUpdate", "boolean"),
             // 抽取上下文：记录 simulate 标志（网络接口兑换安全性的前提）
             new Target("com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage",
                     false, "extract",
@@ -124,7 +124,10 @@ public final class MixinTargetCheck {
             new Target("com.wintercogs.beyonddimensions.common.menu.widget.ClientNetStorage",
                     true, "sourceStorage", (String[]) null),
             // 点击拦截
-            new Target("com.wintercogs.beyonddimensions.client.gui.BDBaseGUI",
+            com.zhuyuhang.beyondemc.DimensionHooks.MODERN
+                    ? new Target("com.wintercogs.beyonddimensions.api.menu.interaction.SlotInteractions",
+                            false, "dispatch", "com.wintercogs.beyonddimensions.api.menu.interaction.SlotClick")
+                    : new Target("com.wintercogs.beyonddimensions.client.gui.BDBaseGUI",
                     true, "slotClicked",
                     "net.minecraft.world.inventory.Slot", "int", "int",
                     "net.minecraft.world.inventory.ClickType")

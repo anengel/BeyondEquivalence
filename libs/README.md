@@ -1,4 +1,18 @@
-# libs/ —— 前置模组的本地 jar
+# 0.3.3 双版本构建
+
+本目录的 jar 已由 Git 忽略。两版共用 ProjectE 1.1.0 和编译用 JEI 19.44.0.401，Create 6.0.10 是可选测试项。旧版的超越维度文件名沿用下表。新版离线构建需准备以下文件。
+
+| 本地文件名 | 获取方式 |
+|---|---|
+| beyonddimensions-1.21.1-0.9.0.jar | [超越维度](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/10371830) |
+| compixel-neoforge-1.21.1-0.3.1-release.jar | [CompixelUI 发布包](https://github.com/Frostbite-time/CompixelUI/releases/tag/v0.3.1)，将 1.21.1 包重命名，加上 -release。包含 runtime 1.4.0 |
+| kotlinforforge-5.13.0-all.jar | [Kotlin for Forge](https://www.curseforge.com/minecraft/mc-mods/kotlin-for-forge/files/9641139) |
+| jei-1.21.1-neoforge-19.76.1.484.jar | [JEI](https://modrinth.com/mod/jei/version/Eynzc0hl)，可选 |
+| mezz_config-1.21.1-neoforge-0.7.5-standalone.jar | [MezzConfig](https://modrinth.com/mod/mezzconfig/version/sCHar43R)，上述 JEI 所需 |
+
+不使用本地 jar 时，Gradle 可从 WinterCogs Maven 解析新版超越维度和 CompixelUI（含运行库依赖），其余见 build.gradle。安装脚本仅读取本地 jar。
+
+## 旧版资料
 
 这些文件是**第三方二进制**，已被 `.gitignore` 排除（`libs/*.jar`）。本文件说明如何获取与它们的来源。
 

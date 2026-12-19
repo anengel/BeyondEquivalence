@@ -1,0 +1,147 @@
+Beyond EMC 0.3.3 / legacy / maxMaterializedItems=512
+baseRegistry positiveSellPrice=1621 zeroSellPrice=547 cap=512
+simulated=6000 realInserts=12000 duringInsertRefresh=0
+inserted plainTypes=3000 plainCount=100044 emc=150391708 learned=3000 materialized=512
+nbtBytes=423019 knowledgePacketBytes=17877
+reloaded plainTypes=3000 plainCount=100044 emc=150391708 learned=3000 materialized=512
+capabilityTypes=3512 hiddenPriced=2488
+exactKeyDelivered=6000 hiddenDelivered=2488 pricedZeroSimulationButDelivered=3000
+partial plainTypes=3000 plainCount=97044 emc=145890208 learned=3000 materialized=512
+drainViaMaterialized=512 byKey=5488
+drain stock=0 emc=0 materialized=0 learned=3000 overdrawRejected=6000
+fullSlots remainder=10 learned=0 emc=0
+partialCapacity=25 unit=10 requested=10 rejected=8 emc=20
+filterOutput plain=3000/3000 priced=3000/3000 pricedVisible=512/512
+diamondControl emptySlotOutput=64 balance=0
+accounting=PASS zeroPreviews=3000 missedTransfers=0
+FAIL simulation/transfer
+
+Beyond EMC 0.3.4 / legacy / maxMaterializedItems=512
+baseRegistry positiveSellPrice=1621 zeroSellPrice=547 cap=512
+simulated=6000 realInserts=12000 duringInsertRefresh=0
+inserted plainTypes=3000 plainCount=100044 emc=150391708 learned=3000 materialized=512
+nbtBytes=423019 knowledgePacketBytes=17877
+reloaded plainTypes=3000 plainCount=100044 emc=150391708 learned=3000 materialized=512
+capabilityTypes=3512 hiddenPriced=2488
+exactKeyDelivered=6000 hiddenDelivered=2488 pricedZeroSimulationButDelivered=0
+partial plainTypes=3000 plainCount=97044 emc=145890208 learned=3000 materialized=512
+drainViaMaterialized=512 byKey=5488
+drain stock=0 emc=0 materialized=0 learned=3000 overdrawRejected=6000
+fullSlots remainder=10 learned=0 emc=0
+partialCapacity=25 unit=10 requested=10 rejected=8 emc=20
+limitedPreview=2 delivered=2 unknownRejected=true emptyRejected=true
+filterOutput plain=3000/3000 priced=3000/3000 pricedVisible=512/512
+diamondControl emptySlotOutput=64 balance=0
+accounting=PASS zeroPreviews=0 missedTransfers=0
+PASS
+
+Beyond EMC 0.3.3 / legacy / maxMaterializedItems=4096
+baseRegistry positiveSellPrice=1621 zeroSellPrice=547 cap=4096
+simulated=6000 realInserts=12000 duringInsertRefresh=0
+inserted plainTypes=3000 plainCount=100044 emc=150391708 learned=3000 materialized=3000
+nbtBytes=653915 knowledgePacketBytes=17877
+reloaded plainTypes=3000 plainCount=100044 emc=150391708 learned=3000 materialized=3000
+capabilityTypes=6000 hiddenPriced=0
+exactKeyDelivered=6000 hiddenDelivered=0 pricedZeroSimulationButDelivered=3000
+partial plainTypes=3000 plainCount=97044 emc=145890208 learned=3000 materialized=3000
+drainViaMaterialized=3000 byKey=3000
+drain stock=0 emc=0 materialized=0 learned=3000 overdrawRejected=6000
+fullSlots remainder=10 learned=0 emc=0
+partialCapacity=25 unit=10 requested=10 rejected=8 emc=20
+filterOutput plain=3000/3000 priced=3000/3000 pricedVisible=3000/3000
+diamondControl emptySlotOutput=64 balance=0
+accounting=PASS zeroPreviews=3000 missedTransfers=0
+FAIL simulation/transfer
+
+Beyond EMC 0.3.4 / legacy / maxMaterializedItems=4096
+baseRegistry positiveSellPrice=1621 zeroSellPrice=547 cap=4096
+simulated=6000 realInserts=12000 duringInsertRefresh=0
+inserted plainTypes=3000 plainCount=100044 emc=150391708 learned=3000 materialized=3000
+nbtBytes=653915 knowledgePacketBytes=17877
+reloaded plainTypes=3000 plainCount=100044 emc=150391708 learned=3000 materialized=3000
+capabilityTypes=6000 hiddenPriced=0
+exactKeyDelivered=6000 hiddenDelivered=0 pricedZeroSimulationButDelivered=0
+partial plainTypes=3000 plainCount=97044 emc=145890208 learned=3000 materialized=3000
+drainViaMaterialized=3000 byKey=3000
+drain stock=0 emc=0 materialized=0 learned=3000 overdrawRejected=6000
+fullSlots remainder=10 learned=0 emc=0
+partialCapacity=25 unit=10 requested=10 rejected=8 emc=20
+limitedPreview=2 delivered=2 unknownRejected=true emptyRejected=true
+filterOutput plain=3000/3000 priced=3000/3000 pricedVisible=3000/3000
+diamondControl emptySlotOutput=64 balance=0
+accounting=PASS zeroPreviews=0 missedTransfers=0
+PASS
+
+Beyond EMC 0.3.3 / modern / maxMaterializedItems=512
+baseRegistry positiveSellPrice=1621 zeroSellPrice=550 cap=512
+simulated=6000 realInserts=12000 duringInsertRefresh=0
+inserted plainTypes=3000 plainCount=100044 emc=150391708 learned=3000 materialized=512
+nbtBytes=423001 knowledgePacketBytes=17877
+reloaded plainTypes=3000 plainCount=100044 emc=150391708 learned=3000 materialized=512
+capabilityTypes=3512 hiddenPriced=2488
+exactKeyDelivered=6000 hiddenDelivered=2488 pricedZeroSimulationButDelivered=3000
+partial plainTypes=3000 plainCount=97044 emc=145890208 learned=3000 materialized=512
+drainViaMaterialized=512 byKey=5488
+drain stock=0 emc=0 materialized=0 learned=3000 overdrawRejected=6000
+fullSlots remainder=10 learned=0 emc=0
+partialCapacity=25 unit=10 requested=10 rejected=8 emc=20
+filterOutput plain=3000/3000 priced=0/3000 pricedVisible=0/512
+diamondControl emptySlotOutput=0 balance=524288
+accounting=PASS zeroPreviews=3000 missedTransfers=3001
+FAIL simulation/transfer
+
+Beyond EMC 0.3.4 / modern / maxMaterializedItems=512
+baseRegistry positiveSellPrice=1621 zeroSellPrice=550 cap=512
+simulated=6000 realInserts=12000 duringInsertRefresh=0
+inserted plainTypes=3000 plainCount=100044 emc=150391708 learned=3000 materialized=512
+nbtBytes=423001 knowledgePacketBytes=17877
+reloaded plainTypes=3000 plainCount=100044 emc=150391708 learned=3000 materialized=512
+capabilityTypes=3512 hiddenPriced=2488
+exactKeyDelivered=6000 hiddenDelivered=2488 pricedZeroSimulationButDelivered=0
+partial plainTypes=3000 plainCount=97044 emc=145890208 learned=3000 materialized=512
+drainViaMaterialized=512 byKey=5488
+drain stock=0 emc=0 materialized=0 learned=3000 overdrawRejected=6000
+fullSlots remainder=10 learned=0 emc=0
+partialCapacity=25 unit=10 requested=10 rejected=8 emc=20
+limitedPreview=2 delivered=2 unknownRejected=true emptyRejected=true
+filterOutput plain=3000/3000 priced=3000/3000 pricedVisible=512/512
+diamondControl emptySlotOutput=64 balance=0
+accounting=PASS zeroPreviews=0 missedTransfers=0
+PASS
+
+Beyond EMC 0.3.3 / modern / maxMaterializedItems=4096
+baseRegistry positiveSellPrice=1621 zeroSellPrice=550 cap=4096
+simulated=6000 realInserts=12000 duringInsertRefresh=0
+inserted plainTypes=3000 plainCount=100044 emc=150391708 learned=3000 materialized=3000
+nbtBytes=653897 knowledgePacketBytes=17877
+reloaded plainTypes=3000 plainCount=100044 emc=150391708 learned=3000 materialized=3000
+capabilityTypes=6000 hiddenPriced=0
+exactKeyDelivered=6000 hiddenDelivered=0 pricedZeroSimulationButDelivered=3000
+partial plainTypes=3000 plainCount=97044 emc=145890208 learned=3000 materialized=3000
+drainViaMaterialized=3000 byKey=3000
+drain stock=0 emc=0 materialized=0 learned=3000 overdrawRejected=6000
+fullSlots remainder=10 learned=0 emc=0
+partialCapacity=25 unit=10 requested=10 rejected=8 emc=20
+filterOutput plain=3000/3000 priced=0/3000 pricedVisible=0/3000
+diamondControl emptySlotOutput=0 balance=524288
+accounting=PASS zeroPreviews=3000 missedTransfers=3001
+FAIL simulation/transfer
+
+Beyond EMC 0.3.4 / modern / maxMaterializedItems=4096
+baseRegistry positiveSellPrice=1621 zeroSellPrice=550 cap=4096
+simulated=6000 realInserts=12000 duringInsertRefresh=0
+inserted plainTypes=3000 plainCount=100044 emc=150391708 learned=3000 materialized=3000
+nbtBytes=653897 knowledgePacketBytes=17877
+reloaded plainTypes=3000 plainCount=100044 emc=150391708 learned=3000 materialized=3000
+capabilityTypes=6000 hiddenPriced=0
+exactKeyDelivered=6000 hiddenDelivered=0 pricedZeroSimulationButDelivered=0
+partial plainTypes=3000 plainCount=97044 emc=145890208 learned=3000 materialized=3000
+drainViaMaterialized=3000 byKey=3000
+drain stock=0 emc=0 materialized=0 learned=3000 overdrawRejected=6000
+fullSlots remainder=10 learned=0 emc=0
+partialCapacity=25 unit=10 requested=10 rejected=8 emc=20
+limitedPreview=2 delivered=2 unknownRejected=true emptyRejected=true
+filterOutput plain=3000/3000 priced=3000/3000 pricedVisible=3000/3000
+diamondControl emptySlotOutput=64 balance=0
+accounting=PASS zeroPreviews=0 missedTransfers=0
+PASS

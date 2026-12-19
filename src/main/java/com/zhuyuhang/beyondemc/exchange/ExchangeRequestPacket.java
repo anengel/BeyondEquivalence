@@ -53,31 +53,35 @@ public record ExchangeRequestPacket(int netId, ItemStack template, int count, Ex
             if (!(context.player() instanceof ServerPlayer player)) {
                 return;
             }
-            DimensionsNet net = DimensionsNet.getNetFromId(packet.netId());
-
-            ExchangeService.Result result = switch (packet.intent()) {
-                case PICKUP_TO_CURSOR ->
-                        ExchangeService.pickupToCursor(player, net, packet.template(), packet.count());
-                case QUICK_MOVE_TO_INVENTORY ->
-                        ExchangeService.exchange(player, net, packet.template(), packet.count());
-            };
-
-            // 失败始终走聊天栏（重要，否则玩家只会看到"点了没反应"）。
-            // 成功默认【完全不提示】（实测反馈：不要取出时有字幕弹窗在屏幕中间），
-            // 想开提示可以用配置 exchangeFeedback 改成 CHAT / ACTION_BAR。
-            if (!result.success()) {
-                player.displayClientMessage(Component.literal("[BeyondEMC] " + result.message()), false);
-            } else {
-                switch (com.zhuyuhang.beyondemc.config.BeyondEmcConfig.exchangeFeedback()) {
-                    case NONE -> {
-                        // 什么都不做
-                    }
-                    case CHAT -> player.displayClientMessage(
-                            Component.literal("[BeyondEMC] " + result.message()), false);
-                    case ACTION_BAR -> player.displayClientMessage(
-                            Component.literal("[BeyondEMC] " + result.message()), true);
-                }
-            }
+            execute(player, packet);
         });
+    }
+
+    public static void execute(ServerPlayer player, ExchangeRequestPacket packet) {
+        DimensionsNet net = DimensionsNet.getNetFromId(packet.netId());
+
+        ExchangeService.Result result = switch (packet.intent()) {
+            case PICKUP_TO_CURSOR ->
+                    ExchangeService.pickupToCursor(player, net, packet.template(), packet.count());
+            case QUICK_MOVE_TO_INVENTORY ->
+                    ExchangeService.exchange(player, net, packet.template(), packet.count());
+        };
+
+        // 失败始终走聊天栏（重要，否则玩家只会看到"点了没反应"）。
+        // 成功默认【完全不提示】（实测反馈：不要取出时有字幕弹窗在屏幕中间），
+        // 想开提示可以用配置 exchangeFeedback 改成 CHAT / ACTION_BAR。
+        if (!result.success()) {
+            player.displayClientMessage(Component.literal("[BeyondEMC] " + result.message()), false);
+        } else {
+            switch (com.zhuyuhang.beyondemc.config.BeyondEmcConfig.exchangeFeedback()) {
+                case NONE -> {
+                    // 什么都不做
+                }
+                case CHAT -> player.displayClientMessage(
+                        Component.literal("[BeyondEMC] " + result.message()), false);
+                case ACTION_BAR -> player.displayClientMessage(
+                        Component.literal("[BeyondEMC] " + result.message()), true);
+            }
+        }
     }
 }

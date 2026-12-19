@@ -3,8 +3,6 @@ package com.zhuyuhang.beyondemc;
 import com.mojang.logging.LogUtils;
 import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
-import com.wintercogs.beyonddimensions.api.dimensionnet.helper.UnifiedStorageBeforeExtractHandler;
-import com.wintercogs.beyonddimensions.api.dimensionnet.helper.UnifiedStorageBeforeInsertHandler;
 import com.wintercogs.beyonddimensions.common.menu.DimensionsNetMenu;
 import com.zhuyuhang.beyondemc.client.ClientKnowledgeCache;
 import com.zhuyuhang.beyondemc.command.BeyondEmcCommands;
@@ -18,12 +16,10 @@ import com.zhuyuhang.beyondemc.diag.InterfaceWithdrawSelfTest;
 import com.zhuyuhang.beyondemc.diag.MixinTargetCheck;
 import com.zhuyuhang.beyondemc.diag.Phase4SelfTest;
 import com.zhuyuhang.beyondemc.diag.Phase6SelfTest;
-import com.zhuyuhang.beyondemc.emc.EmcDepositHandler;
 import com.zhuyuhang.beyondemc.emc.EmcRegistration;
 import com.zhuyuhang.beyondemc.exchange.ExchangeRequestPacket;
 import com.zhuyuhang.beyondemc.exchange.KnowledgeLearnedPacket;
 import com.zhuyuhang.beyondemc.exchange.KnowledgeSyncPacket;
-import com.zhuyuhang.beyondemc.exchange.InterfaceWithdrawService;
 import com.zhuyuhang.beyondemc.knowledge.NetKnowledgeStore;
 import com.zhuyuhang.beyondemc.materialize.ItemMaterializer;
 import moze_intel.projecte.api.ItemInfo;
@@ -73,17 +69,13 @@ public class BeyondEmc {
         // 网络包（兑换请求 C2S；阶段 5 的界面注入会发它）
         modEventBus.addListener(this::onRegisterPayloads);
 
-        // ---- 核心：注册存入折算钩子 ----
-        // BD 的 handlers 是一个非线程安全的 ArrayList，所以在这里（mod 构造期、单线程）
-        // 一次性注册完，绝不在运行时动态增删。
-        UnifiedStorageBeforeInsertHandler.addHandler(new EmcDepositHandler());
-        LOGGER.info("[BeyondEMC] 已注册存入折算钩子");
-
-        // 抽取钩子：让网络接口（以及所有其它抽取路径）也能取出"已学习但无库存"的物品并扣 EMC。
-        // UnifiedStorageBeforeExtractHandler 是 BD 全部抽取路径的唯一收口
-        // （slot / TagKey / extractByKey 都转发到 extract(IStackKey, ...)，见 UnifiedStorage.java:105-133）
-        UnifiedStorageBeforeExtractHandler.addHandler(InterfaceWithdrawService.handler());
-        LOGGER.info("[BeyondEMC] 已注册网络接口兑换钩子");
+        DimensionHooks.register();
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) ->
+                ItemMaterializer.flushPending());
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppedEvent event) -> {
+            ItemMaterializer.reset();
+            EmcAvailability.reset();
+        });
 
         // 命令走 game 事件总线
         NeoForge.EVENT_BUS.addListener(this::onRegisterCommands);
@@ -170,10 +162,9 @@ public class BeyondEmc {
     /**
      * 服务端物化是否正在生效。
      *
-     * <p>随 {@code KnowledgeSyncPacket} 下发给客户端，让客户端在物化生效时<b>不再注入虚拟条目</b>
-     * —— 那些物品已经是服务端真实的 {@code EmcItemKey} 条目，再注入会出两行。
+     * 该开关只描述服务端模式，客户端按当前列表逐条补齐缺少的物品。
      */
-    private static boolean isMaterializeActive() {
+    public static boolean isMaterializeActive() {
         try {
             return BeyondEmcConfig.materializeItems()
                     && BeyondEmcConfig.materializeMode() == BeyondEmcConfig.MaterializeMode.STORAGE;
@@ -184,7 +175,7 @@ public class BeyondEmc {
 
     /** 关闭界面时清掉客户端缓存，避免把上一个网络的学习集合用到下一个网络上。 */
     private void onContainerClose(PlayerContainerEvent.Close event) {
-        if (event.getContainer() instanceof DimensionsNetMenu) {
+        if (event.getEntity().level().isClientSide() && event.getContainer() instanceof DimensionsNetMenu) {
             ClientKnowledgeCache.clear();
         }
     }

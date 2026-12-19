@@ -4,10 +4,11 @@ import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
 import com.zhuyuhang.beyondemc.config.BeyondEmcConfig;
-import com.zhuyuhang.beyondemc.core.ExtractContext;
+import com.zhuyuhang.beyondemc.emc.EmcItemKey;
+import com.zhuyuhang.beyondemc.materialize.ItemMaterializer;
+import moze_intel.projecte.api.ItemInfo;
 import com.zhuyuhang.beyondemc.core.MintingGuard;
 import com.zhuyuhang.beyondemc.exchange.CanonicalExchange;
-import com.zhuyuhang.beyondemc.exchange.InterfaceWithdrawService;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -16,19 +17,7 @@ import net.minecraft.world.item.Items;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 网络接口兑换（自动化向）的诊断自检。
- *
- * <h2>这一组自检想守住什么</h2>
- * 本功能的实现依赖两件"如果坏了就会静默失效"的东西：
- * <ol>
- *   <li>{@code UnifiedStorageExtractMixin} 必须真的应用，否则 {@link ExtractContext}
- *       的深度恒为 0，{@link ExtractContext#isSimulate()} 保守返回 true，
- *       兑换钩子一律放行 —— <b>功能整体不生效</b>。用 {@code enterCount()} 探针守住；</li>
- *   <li>{@link ExtractContext} 必须能区分模拟与真实抽取，否则<b>外部模组的一次能力查询
- *       就会真扣玩家的 EMC</b> —— 这是最坏的一类 bug。用探针守住这条真值表。</li>
- * </ol>
- */
+/** 抽取模拟、实际交付与物品身份的隔离检查。 */
 public final class InterfaceWithdrawSelfTest {
 
     private InterfaceWithdrawSelfTest() {
@@ -61,57 +50,34 @@ public final class InterfaceWithdrawSelfTest {
             out.add("FAIL 铸造守卫：" + t);
         }
 
-        // ---- 2. ExtractContext 的保守默认 ----
         try {
-            if (ExtractContext.isSimulate()) {
-                out.add("OK   抽取上下文：无上下文时【保守判为模拟】（不扣费）——"
-                        + "宁可功能不生效，也绝不错扣玩家的 EMC");
-                ok++;
-            } else {
-                out.add("FAIL 抽取上下文：无上下文时应保守返回 true（判为模拟）");
-            }
-        } catch (Throwable t) {
-            out.add("FAIL 抽取上下文默认值：" + t);
-        }
-
-        // ---- 3. 抽取 Mixin 真的应用了 + simulate 标志能到达钩子 ----
-        try {
-            DimensionsNet net = new DimensionsNet(true);
-            UnifiedStorage storage = net.getUnifiedStorage();
+            UnifiedStorage storage = new DimensionsNet(true).getUnifiedStorage();
             ItemStackKey key = new ItemStackKey(new ItemStack(Items.DIAMOND));
-
-            long beforeCount = ExtractContext.enterCount();
-
-            // 3a. 模拟抽取：钩子应看到 simulate=true
-            InterfaceWithdrawService.enableProbe();
-            storage.extract(key, 1L, true, false);
-            boolean sawSimulate = InterfaceWithdrawService.probeSawSimulate();
-
-            // 3b. 真实抽取：钩子应看到 simulate=false
-            InterfaceWithdrawService.enableProbe();
-            storage.extract(key, 1L, false, false);
-            boolean sawReal = InterfaceWithdrawService.probeSawSimulate();
-            InterfaceWithdrawService.disableProbe();
-
-            long enters = ExtractContext.enterCount() - beforeCount;
-
-            boolean mixinApplied = enters >= 2;
-            boolean flagsCorrect = sawSimulate && !sawReal;
-
-            if (mixinApplied && flagsCorrect) {
-                out.add("OK   抽取 Mixin 与 simulate 真值表：extract() 进入上下文 " + enters + " 次；"
-                        + "模拟抽取 → 钩子看到 simulate=true（不扣费），真实抽取 → simulate=false（可扣费）");
-                ok++;
-            } else if (!mixinApplied) {
-                out.add("FAIL 抽取 Mixin 未生效：extract() 期间 ExtractContext 进入次数=" + enters
-                        + "（应为 2）→ 网络接口兑换会【静默失效】。请核对 UnifiedStorageExtractMixin");
-            } else {
-                out.add("FAIL simulate 真值表错误：模拟抽取看到=" + sawSimulate
-                        + "（应 true）、真实抽取看到=" + sawReal + "（应 false）——"
-                        + "这会导致模拟抽取时真扣 EMC");
+            MintingGuard.enter();
+            try {
+                storage.insert(key, 2, false);
+            } finally {
+                MintingGuard.exit();
             }
+            if (storage.extract(key, 1, true, false).amount() == 1 && storage.getStackByKey(key).amount() == 2
+                    && storage.extract(key, 1, false, false).amount() == 1 && storage.getStackByKey(key).amount() == 1) {
+                out.add("OK   模拟抽取不改真实库存，实际抽取只扣一次");
+                ok++;
+            } else out.add("FAIL 真实库存的模拟与实际抽取不一致");
+
+            var diamond = ItemInfo.fromItem(Items.DIAMOND);
+            var net = new DimensionsNet(true);
+            var entry = new EmcItemKey(diamond);
+            ItemMaterializer.applyWant(net, java.util.Map.of(diamond, 2L));
+            var preview = net.getUnifiedStorage().extract(entry, 1, true, false);
+            var taken = net.getUnifiedStorage().extract(entry, 1, false, false);
+            if (preview.amount() == 0
+                    && taken.amount() == 0 && net.getUnifiedStorage().getStackByKey(entry).amount() == 2) {
+                out.add("OK   物化条目模拟查询不改库存，余额为零时禁止实际交付");
+                ok++;
+            } else out.add("FAIL 物化条目抽取护栏");
         } catch (Throwable t) {
-            out.add("FAIL 抽取 Mixin 探针：" + t);
+            out.add("FAIL 抽取路径：" + t);
         }
 
         // ---- 4. 配置默认值 ----

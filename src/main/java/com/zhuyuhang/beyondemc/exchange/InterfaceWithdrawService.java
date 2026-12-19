@@ -2,13 +2,11 @@ package com.zhuyuhang.beyondemc.exchange;
 
 import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
 import com.wintercogs.beyonddimensions.api.dimensionnet.UnifiedStorage;
-import com.wintercogs.beyonddimensions.api.dimensionnet.helper.UnifiedStorageBeforeExtractHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
 import com.zhuyuhang.beyondemc.BeyondEmc;
 import com.zhuyuhang.beyondemc.config.BeyondEmcConfig;
-import com.zhuyuhang.beyondemc.core.ExtractContext;
 import com.zhuyuhang.beyondemc.core.MintingGuard;
 import com.zhuyuhang.beyondemc.emc.EmcDepositHandler;
 import com.zhuyuhang.beyondemc.emc.EmcItemKey;
@@ -25,7 +23,7 @@ import org.jetbrains.annotations.NotNull;
  * 让"已学习但无库存"的物品也能被抽取出来，并正常扣除网络 EMC。
  *
  * <h2>为什么挂在抽取钩子上</h2>
- * {@code UnifiedStorageBeforeExtractHandler} 是 BD 全部抽取路径的**唯一收口**：
+ * {@code UnifiedStorageExtractMixin} 是 BD 全部抽取路径的**唯一收口**：
  * {@code extract(int slot, ...)}、{@code extract(TagKey, ...)}、{@code extractByKey(...)}
  * 最终都会转发到 {@code extract(IStackKey, ...)}，并在那里调用钩子
  * （`UnifiedStorage.java:105-133`）。所以挂在这里能一次覆盖：
@@ -53,7 +51,7 @@ import org.jetbrains.annotations.NotNull;
  *
  * <h2>安全性质</h2>
  * <ul>
- *   <li><b>模拟抽取绝不扣费</b>：{@link ExtractContext#isSimulate()} 为真时直接放行。
+ *   <li><b>模拟抽取绝不扣费</b>：{@code simulate} 为真时只给出报价，不能扣费或铸造。
  *       这是最重要的一条 —— 外部模组的能力查询是模拟抽取。</li>
  *   <li><b>必须已学习</b>（除非配置显式关闭 `exchangeRequiresKnowledge`）。</li>
  *   <li><b>只能按购买价买、按余额买**：数量 = min(请求量, 余额 ÷ 购买价)。
@@ -82,42 +80,15 @@ public final class InterfaceWithdrawService {
     private static long logCount = 0;
     private static final int LOG_FIRST_N = 8;
 
-    // ---- 自检探针（诊断用；正常运行时 disableProbe 状态，不产生任何影响）----
-    private static volatile boolean probeEnabled = false;
-    private static volatile boolean probeSawSimulate = false;
-
-    /** 打开探针：下一次 beforeExtract 会记录它看到的 simulate 标志。 */
-    public static void enableProbe() {
-        probeSawSimulate = false;
-        probeEnabled = true;
-    }
-
-    public static void disableProbe() {
-        probeEnabled = false;
-    }
-
-    public static boolean probeSawSimulate() {
-        return probeSawSimulate;
-    }
-
     private InterfaceWithdrawService() {
     }
 
-    public static UnifiedStorageBeforeExtractHandler.BeforeExtractHandler handler() {
-        return InterfaceWithdrawService::beforeExtract;
-    }
+    /** direct 为真时直接返回结果，为假时由原生存储继续抽取。 */
+    public record Decision(KeyAmount keyAmount, boolean direct) {}
 
-    @NotNull
-    private static UnifiedStorageBeforeExtractHandler.BeforeExtractHandlerReturnInfo beforeExtract(
-            @NotNull KeyAmount originalExtract,
+    public static Decision beforeExtract(
             @NotNull KeyAmount tryExtract,
-            @org.jetbrains.annotations.Nullable DimensionsNet net) {
-
-        // 探针必须放在最前面：它是"抽取上下文里的 simulate 标志是否正确"的唯一直接证据
-        if (probeEnabled) {
-            probeSawSimulate = ExtractContext.isSimulate();
-        }
-
+            @org.jetbrains.annotations.Nullable DimensionsNet net, boolean simulate) {
         // ---- 0. 物化层自身的维护：必须放行 ----
         // ItemMaterializer 收缩/清空物化条目用的就是 storage.extract(EmcItemKey,…)，
         // 那是"派生层在维护自己"，不是外部取用。若不放行会被下面的改道逻辑当成外部抽取：
@@ -135,12 +106,6 @@ public final class InterfaceWithdrawService {
         if (!BeyondEmcConfig.allowInterfaceWithdraw()) {
             return deny(materialized, tryExtract);
         }
-        // ⚠️ 模拟抽取绝不扣费（外部模组的能力查询会大量走这里）。
-        // 必须排在"改道"之前 —— 这是 0.2 立下的红线，0.3 不得破坏。
-        if (ExtractContext.isSimulate()) {
-            return pass(tryExtract);
-        }
-
         // ---- 1b. 键归一（0.3.0 的"改道收费"）----
         // 物化条目落进真实存储后，BD 的三条抽取入口（按槽位 / 按标签 / 按键）都会汇聚到这里
         // （UnifiedStorage.java:105-143），而存储又把 key.getTags() 全登记进 tag2stackMap
@@ -183,7 +148,7 @@ public final class InterfaceWithdrawService {
             // （避免与 BD 原生行重复），而真实库存的减少**不改变 EMC**，所以原来没有任何触发点。
             // 实测后果（2026-10-01 存档）：火药被网络接口铸造出来后又被取走，物化条目永久缺失，
             // 蓝图大炮随即对火药报"无库存"。scheduleRefresh 排到 tick 之后执行，此处只入队、不重算。
-            ItemMaterializer.scheduleRefresh(net);
+            if (!simulate) ItemMaterializer.scheduleRefresh(net);
             return pass(tryExtract);
         }
 
@@ -213,7 +178,7 @@ public final class InterfaceWithdrawService {
         }
         // 有真实库存 → 交给原生抽取（需求 R6 的同一原则）；物化路径同样不能放行
         if (!materialized && storage.hasStack(canonicalKey)) {
-            ItemMaterializer.scheduleRefresh(net); // 触发点 ⑥：真实库存被取走 ⇒ 条目可能要补回来（见上）
+            if (!simulate) ItemMaterializer.scheduleRefresh(net); // 触发点 ⑥：真实库存被取走 ⇒ 条目可能要补回来（见上）
             return pass(tryExtract);
         }
 
@@ -244,6 +209,15 @@ public final class InterfaceWithdrawService {
 
         // ---- 5. 扣费 + 铸造 ----
         long cost = NetEmcAccessor.saturatingMultiply(unitPrice, want);
+        // BD 0.9.0 的 extractInto 先请求可交付量，模拟必须返回物品键而非派生键。
+        if (simulate) {
+            // 用掉全部余额时 EMC 槽会释放。否则铸造需要一个空槽或已有的物品槽。
+            if (storage.isFullSlotsSize() && !storage.hasStack(canonicalKey) && cost < policy.balance()) {
+                return cancel(tryExtract);
+            }
+            long room = storage.getSlotCapacity(0) - storage.getStackByKey(canonicalKey).amount();
+            return new Decision(new KeyAmount(canonicalKey, Math.max(0L, Math.min(want, room))), true);
+        }
         MintingGuard.enter();
         try {
             long spent = NetEmcAccessor.spendEmc(net, cost);
@@ -280,7 +254,7 @@ public final class InterfaceWithdrawService {
             ItemMaterializer.scheduleRefresh(net);
 
             // 交给随后的 super.extract(...) 取走刚铸造出来的物品
-            return new UnifiedStorageBeforeExtractHandler.BeforeExtractHandlerReturnInfo(
+            return new Decision(
                     new KeyAmount(canonicalKey, minted), false);
         } catch (Throwable t) {
             BeyondEmc.LOGGER.error("[BeyondEMC] 接口兑换铸造阶段出错", t);
@@ -290,12 +264,12 @@ public final class InterfaceWithdrawService {
         }
     }
 
-    private static UnifiedStorageBeforeExtractHandler.BeforeExtractHandlerReturnInfo pass(KeyAmount current) {
-        return new UnifiedStorageBeforeExtractHandler.BeforeExtractHandlerReturnInfo(current, false);
+    private static Decision pass(KeyAmount current) {
+        return new Decision(current, false);
     }
 
-    private static UnifiedStorageBeforeExtractHandler.BeforeExtractHandlerReturnInfo cancel(KeyAmount current) {
-        return new UnifiedStorageBeforeExtractHandler.BeforeExtractHandlerReturnInfo(current, true);
+    private static Decision cancel(KeyAmount current) {
+        return new Decision(new KeyAmount(current.key(), 0L), true);
     }
 
     /**
@@ -310,7 +284,7 @@ public final class InterfaceWithdrawService {
      *       按用户拍板的口径：<b>有 EMC 价值就扣费，余额不足或无法定价就一律拒绝（不交半份）</b>。</li>
      * </ul>
      */
-    private static UnifiedStorageBeforeExtractHandler.BeforeExtractHandlerReturnInfo deny(boolean materialized,
+    private static Decision deny(boolean materialized,
                                                                                          KeyAmount current) {
         return materialized ? cancel(current) : pass(current);
     }

@@ -140,15 +140,20 @@ public final class BeyondEmcCommands {
     private static int selfTest(CommandContext<CommandSourceStack> ctx) {
         CommandSourceStack source = ctx.getSource();
         List<String> lines = new ArrayList<>();
-        lines.add("---- 存储层（阶段 2）----");
-        lines.addAll(EmcStorageSelfTest.run(source.registryAccess()));
-        lines.add("---- 折算与学习集（阶段 3）----");
-        lines.addAll(Phase3SelfTest.run(source.registryAccess()));
-        lines.add("---- 兑换服务（阶段 4）----");
-        lines.addAll(Phase4SelfTest.run());
-        lines.add("---- 物化：物品真实存在于网络中（0.3.0）----");
-        lines.addAll(MaterializeSelfTest.run(source.registryAccess()));
+        var before = ItemMaterializer.observedSnapshot();
+        try {
+            lines.add("---- 存储层（阶段 2）----");
+            lines.addAll(EmcStorageSelfTest.run(source.registryAccess()));
+            lines.add("---- 折算与学习集（阶段 3）----");
+            lines.addAll(Phase3SelfTest.run(source.registryAccess()));
+            lines.add("---- 兑换服务（阶段 4）----");
+            lines.addAll(Phase4SelfTest.run());
+            lines.add("---- 物化：物品真实存在于网络中（0.3.0）----");
+            lines.addAll(MaterializeSelfTest.run(source.registryAccess()));
 
+        } finally {
+            ItemMaterializer.restoreObserved(before);
+        }
         boolean anyFailure = false;
         for (String line : lines) {
             if (line.startsWith("FAIL")) {
@@ -221,6 +226,9 @@ public final class BeyondEmcCommands {
         }
         int before = NetKnowledgeStore.snapshot(net).size();
         NetKnowledgeStore.clear(net);
+        ItemMaterializer.cancelPending(net);
+        ItemMaterializer.clear(net);
+        com.zhuyuhang.beyondemc.exchange.KnowledgeSyncNotifier.notifyCleared(net);
         source.sendSuccess(msg("已清空网络 " + net.getId() + " 的学习集合（原有 " + before + " 项）"), true);
         return 1;
     }

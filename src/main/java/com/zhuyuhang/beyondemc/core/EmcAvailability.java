@@ -56,6 +56,11 @@ public final class EmcAvailability {
         return ready;
     }
 
+    public static void reset() {
+        ready = false;
+        REMAP_COUNT.set(0);
+    }
+
     public static int remapCount() {
         return REMAP_COUNT.get();
     }

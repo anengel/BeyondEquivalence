@@ -4,13 +4,14 @@
  用法（推荐双击 tools\install-to-mods.cmd）：
    pwsh -NoProfile -ExecutionPolicy Bypass -File tools\install-to-mods.ps1
    pwsh ... -File tools\install-to-mods.ps1 -ModsPath "D:\某实例\mods"
+   pwsh ... -File tools\install-to-mods.ps1 -Modern     # 超越维度 0.9.0，默认 0.7.30
    pwsh ... -File tools\install-to-mods.ps1 -Yes        # 跳过确认
    pwsh ... -File tools\install-to-mods.ps1 -ListOnly   # 只列出候选 mods 目录，不改任何文件
 
  它会做三件事：
-   1. 找到 build\libs 下最新构建出来的 beyondemc jar
-   2. 找到 libs\ 下的两个前置模组（超越维度 / 等价交换）
-   3. 把这三个 jar 一起复制进目标 mods 目录
+   1. 找到 build\libs 下与目标前置匹配的 beyondemc jar
+   2. 找到 libs\ 下的对应前置模组
+   3. 把选中的 jar 一起复制进目标 mods 目录
 
  ⚠️ 为什么必须连前置一起装：本模组的 neoforge.mods.toml 把
     beyonddimensions 与 projecte 声明为 required 依赖。
@@ -20,6 +21,7 @@
 param(
     [string]$ModsPath,
     [switch]$Yes,
+    [switch]$Modern,
     [switch]$ListOnly
 )
 
@@ -72,9 +74,10 @@ Info ""
 
 # ---------------------------------------------------------------- 1. 找构建产物
 $libsOut = Join-Path $repo 'build\libs'
+$bdVersion = if ($Modern) { '0.9.0' } else { '0.7.30' }
 $artifact = $null
 if (Test-Path -LiteralPath $libsOut) {
-    $artifact = Get-ChildItem -LiteralPath $libsOut -Filter '*.jar' -File -ErrorAction SilentlyContinue |
+    $artifact = Get-ChildItem -LiteralPath $libsOut -Filter "beyondemc-*-bd$bdVersion-*.jar" -File -ErrorAction SilentlyContinue |
                 Where-Object { $_.Name -notmatch 'sources|javadoc' } |
                 Sort-Object LastWriteTime -Descending |
                 Select-Object -First 1
@@ -82,7 +85,7 @@ if (Test-Path -LiteralPath $libsOut) {
 if (-not $artifact) {
     Bad "没有找到构建产物（$libsOut\*.jar）。"
     Info "请先构建：双击 tools\play.cmd 之外的构建方式，或运行："
-    Info "    tools\gradlew-here.cmd build"
+    Info ("    tools\gradlew-here.cmd build" + $(if ($Modern) { " -Pmodern" }))
     exit 1
 }
 Ok ("构建产物: {0}  ({1:N0} 字节, {2})" -f $artifact.Name, $artifact.Length, $artifact.LastWriteTime)
@@ -90,29 +93,27 @@ Ok ("构建产物: {0}  ({1:N0} 字节, {2})" -f $artifact.Name, $artifact.Lengt
 # ---------------------------------------------------------------- 2. 找前置模组
 $libsDir = Join-Path $repo 'libs'
 $prereqs = @()
-foreach ($pattern in @('*beyonddimensions*.jar', '*projecte*.jar')) {
+$required = @("beyonddimensions-1.21.1-$bdVersion.jar", 'projecte-1.21.1-1.1.0.jar')
+if ($Modern) {
+    $required += @('compixel-neoforge-1.21.1-0.3.1-release.jar','kotlinforforge-5.13.0-all.jar')
+}
+foreach ($pattern in $required) {
     $f = Get-ChildItem -LiteralPath $libsDir -Filter $pattern -File -ErrorAction SilentlyContinue |
          Select-Object -First 1
     if ($f) { $prereqs += $f; Ok ("前置模组: {0}" -f $f.Name) }
-    else    { Warn ("缺少前置模组 jar: libs\{0}（获取方式见 libs\README.md）" -f $pattern) }
+    else { Bad ("缺少前置模组 jar: libs\{0}（获取方式见 libs\README.md）" -f $pattern); exit 1 }
 }
 
 # JEI 是**可选**的：只有装了它，「JEI 配方填充自动用 EMC 兑换」才可用。
 # 它不参与下面的"前置不齐全"判断（缺了也不影响模组加载）。
-$jei = Get-ChildItem -LiteralPath $libsDir -File -ErrorAction SilentlyContinue |
-       Where-Object { $_.Name -match 'jei-1\.21\.1' } | Select-Object -First 1
+$jeiVersion = if ($Modern) { '19.76.1.484' } else { '19.44.0.401' }
+$jei = Get-Item -LiteralPath (Join-Path $libsDir "jei-1.21.1-neoforge-$jeiVersion.jar") -ErrorAction SilentlyContinue
 if ($jei) {
+    if ($Modern) {
+        $prereqs += Get-Item -LiteralPath (Join-Path $libsDir 'mezz_config-1.21.1-neoforge-0.7.5-standalone.jar')
+    }
     $prereqs += $jei
     Ok ("可选集成: {0}（启用 JEI 配方填充）" -f $jei.Name)
-} else {
-    Info "未找到 JEI（可选）。没有它时本模组照常工作，只是少了 JEI 配方填充功能。"
-}
-if ($prereqs.Count -lt 2) {
-    Warn "前置不齐全。安装后游戏会因缺少依赖而拒绝加载本模组。是否继续？"
-    if (-not $Yes) {
-        $a = Read-Host "继续？(y/N)"
-        if ($a -notmatch '^[Yy]') { Info "已取消。"; exit 1 }
-    }
 }
 
 # ---------------------------------------------------------------- 3. 确定目标目录

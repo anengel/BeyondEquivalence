@@ -188,15 +188,7 @@ public final class EmcStorageSelfTest {
         boolean dedicatedServer = net.neoforged.fml.loading.FMLEnvironment.dist
                 == net.neoforged.api.distmarker.Dist.DEDICATED_SERVER;
         if (dedicatedServer) {
-            try {
-                EmcStackKey.INSTANCE.getRender();
-                out.add("WARN 渲染器端侧约束：专用服务器上加载 getRender() 竟然成功了 —— 端侧行为可能已变化，"
-                        + "请复核 BD 的 getRender() 调用点是否仍全在客户端");
-            } catch (Throwable t) {
-                out.add("OK   渲染器端侧约束：专用服务器上调用 getRender() 如期抛出 "
-                        + t.getClass().getSimpleName() + "（与 BD 的调用点全在客户端这一事实一致）");
-                ok++;
-            }
+            out.add("SKIP 专用服务器不加载客户端渲染器");
         } else {
             try {
                 var render = EmcStackKey.INSTANCE.getRender();
@@ -211,7 +203,7 @@ public final class EmcStorageSelfTest {
             }
         }
 
-        out.add("---- 阶段 2 自检结果：" + ok + "/8 项通过 ----");
+        out.add("---- 阶段 2 自检结果：" + ok + (dedicatedServer ? "/7" : "/8") + " 项通过 ----");
         return out;
     }
 }

@@ -58,6 +58,16 @@ public final class KnowledgeSyncNotifier {
         }
     }
 
+    public static void notifyCleared(DimensionsNet net) {
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null) return;
+        var empty = new KnowledgeSyncPacket(net.getId(), java.util.List.of(),
+                com.zhuyuhang.beyondemc.BeyondEmc.isMaterializeActive());
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (isViewingNet(player, net.getId())) PacketDistributor.sendToPlayer(player, empty);
+        }
+    }
+
     /** 该玩家此刻是否正开着指定网络 id 的界面。 */
     private static boolean isViewingNet(@NotNull ServerPlayer player, int netId) {
         if (!(player.containerMenu instanceof DimensionsNetMenu menu)) {

@@ -3,7 +3,7 @@ package com.zhuyuhang.beyondemc.emc;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
 import com.wintercogs.beyonddimensions.api.storage.key.IStackRender;
-import com.wintercogs.beyonddimensions.util.StringFormat;
+import com.zhuyuhang.beyondemc.DimensionHooks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -37,7 +37,7 @@ import java.util.Optional;
  * （全部调用点已由 {@code EmcStackKeyRender} 的类注释逐一列出并核对）。
  * 该约束由 {@code EmcStorageSelfTest} 的第 8 项做哨兵监控 —— 那条断言同样覆盖本渲染器。
  *
- * <p>数量格式化复用 BD 的 {@code StringFormat.formatCount}，与 BD 原生条目（64 → "64"、
+ * <p>数量格式化复用 BD 的 {@code DimensionHooks.formatCount}，与 BD 原生条目（64 → "64"、
  * 10000 → "1万"）保持一致的观感。
  */
 public class EmcItemKeyRender implements IStackRender {
@@ -101,7 +101,7 @@ public class EmcItemKeyRender implements IStackRender {
         if (count < 0) {
             return "";
         }
-        return StringFormat.formatCount(count);
+        return DimensionHooks.formatCount(count);
     }
 
     /**

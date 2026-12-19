@@ -90,14 +90,6 @@ public final class EmcAvailabilityInjector {
         List<KeyAmount> out = null;
         int added = 0;
         for (Map.Entry<ItemInfo, Long> e : entry.learned().entrySet()) {
-            ItemStack canonical = e.getKey().createStack();
-            if (canonical.isEmpty()) {
-                continue;
-            }
-            ItemStackKey key = new ItemStackKey(canonical);
-            if (present.contains(key)) {
-                continue; // 有真实库存 → 交给真实条目，不重复注入
-            }
             long unitPrice = e.getValue() == null ? 0L : e.getValue();
             if (unitPrice <= 0L) {
                 continue; // 服务端没给价（该物品当前没有 EMC 价值）
@@ -105,6 +97,14 @@ public final class EmcAvailabilityInjector {
             long affordable = emc / unitPrice;
             if (affordable <= 0L) {
                 continue; // 买不起 → 不注入（0 数量条目没有意义）
+            }
+            ItemStack canonical = e.getKey().createStack();
+            if (canonical.isEmpty()) {
+                continue;
+            }
+            ItemStackKey key = new ItemStackKey(canonical);
+            if (present.contains(key)) {
+                continue; // 有真实库存 → 交给真实条目，不重复注入
             }
             if (out == null) {
                 out = new ArrayList<>(storage);
@@ -118,6 +118,7 @@ public final class EmcAvailabilityInjector {
         }
         if (!quiet) {
             long seq = ++injectCount;
+            if (seq > LOG_FIRST_N && !BeyondEmc.LOGGER.isDebugEnabled()) return out;
             String summary = String.format(
                     "JEI 可用池注入：追加 %d 条可兑换物品（余额 %d，已学习 %d 项，原列表 %d 条 → %d 条）",
                     added, emc, entry.learned().size(), storage.size(), out.size());

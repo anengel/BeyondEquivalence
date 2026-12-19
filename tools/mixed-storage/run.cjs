@@ -1,0 +1,36 @@
+const fs = require('node:fs')
+const {spawn} = require('node:child_process')
+const path = require('node:path')
+process.chdir(path.resolve(__dirname, '../..'))
+const variant = process.argv[2]
+const limit = Number(process.argv[3] || 512)
+if (!['modern','legacy'].includes(variant) || ![512,4096].includes(limit)) throw Error('Use legacy|modern [512|4096]')
+const dir = 'runs/mixed-' + variant + '-' + limit
+fs.mkdirSync(dir + '/config/ProjectE', {recursive: true})
+if (!/^eula=true\s*$/m.test(fs.readFileSync('run/eula.txt','utf8'))) throw Error('No accepted development EULA')
+fs.copyFileSync('run/eula.txt',dir+'/eula.txt')
+fs.writeFileSync(dir+'/server.properties','server-ip=127.0.0.1\nserver-port=0\nview-distance=2\nsimulation-distance=2\ngenerate-structures=false\nmax-tick-time=120000\n')
+fs.writeFileSync(dir+'/config/beyondemc-server.toml','[materialize]\nmaxMaterializedItems = '+limit+'\n')
+const entries = Array.from({length:3000},(_,i)=>({id:'beyondemc:priced_'+i,emc:i+1}))
+fs.writeFileSync(dir+'/config/ProjectE/custom_emc.json', JSON.stringify({entries}))
+const log=fs.createWriteStream(dir+'/mixed.log')
+const args=['runServer','--offline','--console=plain','-Pisolated','-PwithCreate','-PtestLimit='+limit,'-I','tools/mixed-storage/test.gradle']
+if(variant==='modern') args.push('-Pmodern')
+const child=spawn('cmd.exe',['/d','/c','tools\\gradlew-here.cmd',...args],{windowsHide:true})
+let started=false,ended=false,passed=false
+function stop() {
+  if (!ended) { ended=true; child.stdin.write('stop\r\n') }
+}
+const timeout=setTimeout(stop,150000)
+function data(chunk) {
+  log.write(chunk)
+  const t=chunk.toString()
+  for(const line of t.split(/\r?\n/)) {
+    if (line.includes('Done (') && !started) { started=true;child.stdin.write('reload\r\n') }
+    if (/MIXED_TEST|BUILD FAILED|BUILD SUCCESSFUL/.test(line)) console.log(line)
+    if (/MIXED_TEST (PASS|FAIL)/.test(line)) {passed=line.includes('MIXED_TEST PASS');stop()}
+  }
+}
+child.stdout.on('data',data)
+child.stderr.on('data',data)
+child.on('close',code=>{clearTimeout(timeout);log.end();process.exitCode=code || (passed?0:1)})

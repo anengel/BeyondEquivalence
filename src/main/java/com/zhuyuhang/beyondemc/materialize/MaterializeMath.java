@@ -71,16 +71,13 @@ public final class MaterializeMath {
                 continue;
             }
             long p = safeQuery(price, info);
-            if (p <= 0L) {
+            if (p <= 0L || p > emc) {
                 continue; // 无 EMC 价值：与 0.2 一致，不显示
             }
             if (safeQuery(realStock, info) > 0L) {
                 continue; // 已有真实库存：让给 BD 原生行，避免重复行（勘误 E3）
             }
             long n = emc / p;
-            if (n <= 0L) {
-                continue; // 买不起：与 0.2 一致，不显示
-            }
             candidates.add(new Candidate(info, p, n));
         }
 

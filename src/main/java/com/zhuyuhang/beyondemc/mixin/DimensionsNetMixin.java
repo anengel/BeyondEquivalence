@@ -73,6 +73,7 @@ public abstract class DimensionsNetMixin {
     @Inject(method = "mergeOtherNet", at = @At("HEAD"), require = 1)
     private void beyondemc$clearMaterializedBeforeMerge(DimensionsNet otherNet, CallbackInfo ci) {
         ItemMaterializer.clear((DimensionsNet) (Object) this);
+        ItemMaterializer.cancelPending(otherNet);
         ItemMaterializer.clear(otherNet);
     }
 

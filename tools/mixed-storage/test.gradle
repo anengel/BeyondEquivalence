@@ -1,0 +1,16 @@
+allprojects {
+    afterEvaluate {
+        if (!providers.gradleProperty('isolated').isPresent() || gradle.startParameter.taskNames != ['runServer']) {
+            throw new GradleException("Mixed storage tests require runServer -Pisolated")
+        }
+        def variant = providers.gradleProperty('modern').isPresent() ? 'modern' : 'legacy'
+        def limit = providers.gradleProperty('testLimit').getOrElse('512').toInteger()
+        def folder = file("runs/mixed-${variant}-${limit}")
+        neoForge.runs.server.gameDirectory.set(folder)
+        // ProjectE's background UUID lookup can keep a stopped test JVM alive.
+        neoForge.runs.server.systemProperty('sun.net.client.defaultConnectTimeout', '5000')
+        neoForge.runs.server.systemProperty('sun.net.client.defaultReadTimeout', '5000')
+        sourceSets.main.java.srcDir('tools/mixed-storage/java')
+        tasks.named('jar') { exclude '**/mixedtest/**' }
+    }
+}

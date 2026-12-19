@@ -56,27 +56,9 @@ public final class ItemMaterializer {
     private static final Set<DimensionsNet> OBSERVED =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
-    /** 已排入 tick 队列、等待刷新的网络 → 排队时刻（毫秒）。用于合并同一 tick 内的多次触发。 */
-    private static final Map<DimensionsNet, Long> PENDING =
-            Collections.synchronizedMap(new WeakHashMap<>());
-
-    /**
-     * 排队多久还没跑，就认定那个队列任务已被丢弃，允许重新排队（毫秒）。
-     *
-     * <h2>为什么必须有这个超时（0.3.2 实测缺陷的直接教训）</h2>
-     * 原实现是"用 {@code Set} 去重，由队列任务负责清除标记"。这条链路有个可以证实的缺口：
-     * 若 {@code server.execute(...)} 提交的任务<b>没能被执行</b>（服务端正在停止、执行器已关等），
-     * 标记就<b>永久留在集合里</b>，此后<b>每一次</b> {@code scheduleRefresh} 都会在
-     * {@code if (!PENDING.add(net)) return;} 处静默返回 —— 物化层从此冻结，且没有任何日志。
-     *
-     * <p>实测现象与之吻合：存档里 15 项已学习、只有 14 条物化条目，缺的
-     * {@code minecraft:gunpowder} 恰好是在最后一次成功重算<b>之后</b>才学会的
-     * （日志最后一次重算 EMC=3066234 → 14 条，此后到退出再无任何重算）。
-     *
-     * <p>一个 tick 是 50 ms，正常任务在 1 个 tick 内就会跑掉；取 2 秒作为"任务已丢失"的判据
-     * —— 远大于正常延迟，又能让被冻结的物化层在<b>下一次触发时</b>自愈，并留下 WARN 证据。
-     */
-    private static final long PENDING_STALE_MS = 2_000L;
+    // 按对象去重。临时网络也可能共用相同的数字 ID。
+    private static final Set<DimensionsNet> PENDING =
+            Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
 
     private static final AtomicLong REFRESH_COUNT = new AtomicLong();
     private static final AtomicLong LOGGED = new AtomicLong();
@@ -143,51 +125,29 @@ public final class ItemMaterializer {
             return;
         }
         observe(net);
-        long now = System.currentTimeMillis();
-        Long queuedAt = PENDING.get(net);
-        if (queuedAt != null && now - queuedAt < PENDING_STALE_MS) {
-            return; // 已经排过，等它跑（同一 tick 内的多次触发合并成一次）
-        }
-        if (queuedAt != null) {
-            // 只有"任务被丢弃"才会走到这里。留痕，否则这种失效是完全无声的（见 PENDING_STALE_MS 注释）
-            BeyondEmc.LOGGER.warn("[BeyondEMC] 网络 {} 的上一次物化刷新排了 {} ms 仍未执行，"
-                            + "判定队列任务已丢失，重新排队（此前物化层是陈旧的）",
-                    net.getId(), now - queuedAt);
-        }
-        PENDING.put(net, now);
-        try {
-            MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
-            if (server == null) {
-                runPending(net);
-                return;
-            }
-            server.execute(() -> runPending(net));
-        } catch (Throwable t) {
-            runPending(net);
-        }
+        PENDING.add(net);
     }
 
-    /** 队列任务体：先清标记再重算（顺序不能反，否则重算期间的新触发会被吞掉）。 */
-    private static void runPending(DimensionsNet net) {
-        PENDING.remove(net);
-        refresh(net);
+    /** 主线程可能同步执行 server.execute，因此只在 Post 事件取出这一批。 */
+    public static void flushPending() {
+        DimensionsNet[] batch;
+        synchronized (PENDING) {
+            if (PENDING.isEmpty()) return;
+            batch = PENDING.toArray(DimensionsNet[]::new);
+            PENDING.clear();
+        }
+        for (DimensionsNet net : batch) refresh(net);
     }
 
-    /**
-     * 撤销某个网络"已排队但还没跑"的刷新。
-     *
-     * <p>只给诊断命令 {@code /beyondemc materialize clear} 用：否则刚清完条目，
-     * 队列里那个已排的任务会立刻把它们按权威数据重建回来，命令看起来"没生效"。
-     */
     public static void cancelPending(@Nullable DimensionsNet net) {
-        if (net == null) {
-            return;
-        }
-        try {
-            PENDING.remove(net);
-        } catch (Throwable ignored) {
-            // 忽略
-        }
+        PENDING.remove(net);
+    }
+
+    public static void reset() {
+        PENDING.clear();
+        OBSERVED.clear();
+        REFRESH_COUNT.set(0);
+        LOGGED.set(0);
     }
 
     /**
@@ -398,12 +358,15 @@ public final class ItemMaterializer {
         if (storage == null) {
             return out;
         }
-        // getStorage() 返回的是内部 slotIndex 的活视图，先取再改，避免边迭代边改
-        for (KeyAmount ka : new ArrayList<>(storage.getStorage())) {
-            if (ka.key() instanceof EmcItemKey itemKey && ka.amount() > 0L) {
-                out.merge(itemKey.info(), ka.amount(), Long::sum);
+        // 只遍历物化资源桶。先完成快照，调用者才会写回存储。
+        storage.getBucket(EmcItemKey.ID).ifPresent(bucket -> {
+            for (int i = 0; i < bucket.size(); i++) {
+                if (bucket.get(i) instanceof EmcItemKey key) {
+                    long amount = storage.getStackByKey(key).amount();
+                    if (amount > 0L) out.put(key.info(), amount);
+                }
             }
-        }
+        });
         return out;
     }
 

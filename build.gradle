@@ -10,11 +10,17 @@ tasks.named('wrapper', Wrapper).configure {
     distributionType = Wrapper.DistributionType.BIN
 }
 
+def modern = providers.gradleProperty("modern").isPresent()
+def bdVersion = modern ? "0.9.0" : "0.7.30"
+def variant = modern ? "modern" : "legacy"
+sourceSets.main.java.srcDir("src/" + variant + "/java")
+sourceSets.main.resources.srcDir("src/" + variant + "/resources")
+
 version = mod_version
 group = mod_group_id
 
 base {
-    archivesName = "${mod_id}-${minecraft_version}-neoforge"
+    archivesName = "${mod_id}-${minecraft_version}-neoforge-bd${bdVersion}"
 }
 
 // 1.21.1 随游戏分发 Java 21
@@ -22,6 +28,13 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 repositories {
     mavenCentral()
+    maven {
+        url = "https://maven.wintercogs.com/releases"
+        content {
+            includeGroup "com.wintercogs.beyonddimensions"
+            includeGroup "dev.compixel"
+        }
+    }
 
     // 备用方案：CurseMaven 代理（首选是本地 libs/，见下方 dependencies）
     maven {
@@ -54,9 +67,11 @@ neoForge {
     runs {
         client {
             client()
+            if (providers.gradleProperty("isolated").isPresent()) gameDirectory = file("runs/" + variant + "-client")
         }
         server {
             server()
+            if (providers.gradleProperty("isolated").isPresent()) gameDirectory = file("runs/" + variant)
             programArgument '--nogui'
         }
     }
@@ -81,7 +96,7 @@ dependencies {
     //
     // 坐标来源：docs/VERSIONS.md（CurseForge projectId / fileId，已核实）
     // ============================================================
-    def bdJar = file('libs/beyonddimensions-1.21.1-0.7.30.jar')
+    def bdJar = file("libs/beyonddimensions-1.21.1-${bdVersion}.jar")
     def peJar = file('libs/projecte-1.21.1-1.1.0.jar')
 
     // 用 compileOnly + runtimeOnly —— 与 Beyond Dimensions 自己的写法一致。
@@ -91,9 +106,17 @@ dependencies {
     // 报 "Mod beyondemc requires beyonddimensions ... Currently, beyonddimensions is not installed"。
     // 在 MDG 里 additionalRuntimeClasspath 是给「需要进 run 类路径的普通库」用的
     // （BD 只用它装 tinypinyin），不是给模组用的。
+    if (modern) {
+        def ui = file("libs/compixel-neoforge-1.21.1-0.3.1-release.jar")
+        def kotlin = file("libs/kotlinforforge-5.13.0-all.jar")
+        implementation(ui.exists() ? files(ui) : "dev.compixel:compixel-neoforge-1.21.1:0.3.1")
+        runtimeOnly(kotlin.exists() ? files(kotlin) : "curse.maven:kotlin-for-forge-351264:9641139")
+    }
     if (bdJar.exists()) {
         compileOnly files(bdJar)
         runtimeOnly files(bdJar)
+    } else if (modern) {
+        implementation("com.wintercogs.beyonddimensions:beyonddimensions-1.21.1-neoforge:${bdVersion}") { transitive = false }
     } else {
         compileOnly "curse.maven:beyond-dimensions-1222890:8812500"
         runtimeOnly "curse.maven:beyond-dimensions-1222890:8812500"
@@ -127,6 +150,11 @@ dependencies {
     // 用 -PwithJei 显式开关（tools/play.cmd 会带上），这样 runServer / 自检
     // 的类路径保持干净 —— 客户端专用模组不该进专用服务器。
     if (providers.gradleProperty('withJei').isPresent()) {
+        if (jei_version == '19.76.1.484') {
+            def mezz = file('libs/mezz_config-1.21.1-neoforge-0.7.5-standalone.jar')
+            if (!mezz.exists()) throw new GradleException("JEI 19.76.1.484 缺少 MezzConfig，见 libs/README.md")
+            runtimeOnly files(mezz)
+        }
         runtimeOnly(jeiJar.exists()
                 ? files(jeiJar)
                 : "mezz.jei:jei-1.21.1-neoforge:${jei_version}")
@@ -171,6 +199,7 @@ var generateModMetadata = tasks.register('generateModMetadata', ProcessResources
             minecraft_version_range: minecraft_version_range,
             neo_version_range      : neo_version_range,
             loader_version_range   : loader_version_range,
+            bd_range               : "[${bdVersion}]",
             mod_id                 : mod_id,
             mod_name               : mod_name,
             mod_license            : mod_license,
@@ -203,5 +232,11 @@ idea {
     module {
         downloadSources = true
         downloadJavadoc = true
+    }
+}
+
+if (providers.gradleProperty("isolated").isPresent()) {
+    tasks.named("runServer", JavaExec) {
+        standardInput = System.in
     }
 }

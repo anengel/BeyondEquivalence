@@ -7,7 +7,9 @@
 存入时有 EMC 价值的物品会**自动折算成网络 EMC**，并在网络界面或自动化接口里随时兑换回来。
 网络拥有一份**自己的、与玩家个人转换台无关的**已学习物品集合。
 
-**版本** 0.3.2 · **Minecraft** 1.21.1 · **NeoForge** 21.1.249 · 许可证 MIT
+**版本** 0.3.5 · **Minecraft** 1.21.1 · **NeoForge** 21.1.249 · 许可证 MIT
+
+0.3.5 修复了已学习物品超出物化上限后搜不到的问题。详见[搜索与学习测试](docs/search-0.3.5.md)和[6,000 种物品混合存取测试](docs/mixed-storage-0.3.4.md)。
 
 ---
 
@@ -32,30 +34,21 @@
 |---|---|---|
 | Minecraft | `1.21.1` | |
 | NeoForge | `21.1.249`（最低 `21.1.238`，装 JEI 时） | 模组加载器，见下方说明 |
-| **Beyond Dimensions**（超越维度） | `0.7.30` 或更高 | **必需前置** |
-| **ProjectE**（等价交换） | `1.1.0` 或更高 | **必需前置** |
-| **Create**（机械动力） | `6.0.10` 或更高 | **可选** —— 只想用「蓝图大炮取用网络材料」时才装。**不需要**单独装 Flywheel / Ponder / Registrate（已内嵌在 Create 的 jar 里） |
-
-> 两个前置模组都**不会**随本模组一起分发，需要你自行安装。
-
-**关于 NeoForge 版本**：本模组的代码声明只需 `21.1.194` 以上，但**实际游玩不要低于 `21.1.238`**——
-配套的 JEI `19.44.0.401` 自己要求 `NeoForge >= 21.1.238`，低于它游戏会在模组加载阶段直接崩并报
-`Mod jei requires neoforge 21.1.238 or above`。本项目的开发与验证环境统一为 `21.1.249`（见 `gradle.properties`）。
-
----
+| **Beyond Dimensions**（超越维度） | 0.7.30 或 0.9.0 | 必需。按照下表选对应的包 |
+| **ProjectE**（等价交换） | 1.1.0 | 必需 |
+| **Create**（机械动力） | 6.0.10 | 可选，提供蓝图大炮联动 |
+| **JEI** | 见下表 | 可选，提供配方填充联动 |
 
 ## 安装
 
-1. 安装 **NeoForge 21.1.249**（用官方 installer；最低不要低于 `21.1.238`，原因见上一节）。
-2. 下载并安装两个前置模组，放进 `mods/` 目录：
-   - **Beyond Dimensions** —— 见其 [CurseForge](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions) 页面
-   - **ProjectE** —— 见其 [CurseForge](https://www.curseforge.com/minecraft/mc-mods/projecte) 页面
+**两个 Beyond EMC 包只选一个，联机时两端使用相同版本。** 模组不内置前置。安装 [ProjectE 1.1.0](https://www.curseforge.com/minecraft/mc-mods/projecte/files/6611984)，然后按实际的超越维度版本选择。
 
-   > ProjectE **不在 Modrinth 上**，请从 CurseForge 获取。
-3. 把 `beyondemc-1.21.1-neoforge-<版本>.jar` 放进同一个 `mods/` 目录。
-4. 启动游戏。在 **Mods** 列表里应能看到 "Beyond EMC"。
+| 超越维度 | Beyond EMC 文件名包含 | 额外必需前置 | 可选 JEI 测试组合 |
+|---|---|---|---|
+| [0.7.30](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/8812500) | `bd0.7.30` | 无 | 19.44.0.401 |
+| [0.9.0](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/10371830) | `bd0.9.0` | [CompixelUI 0.3.1](https://github.com/Frostbite-time/CompixelUI/releases/tag/v0.3.1) 的 1.21.1 NeoForge 发布包、[Kotlin for Forge 5.13.0](https://www.curseforge.com/minecraft/mc-mods/kotlin-for-forge/files/9641139) | [19.76.1.484](https://modrinth.com/mod/jei/version/Eynzc0hl) 需要 [MezzConfig](https://modrinth.com/mod/mezzconfig/version/sCHar43R) |
 
-服务端同理：把这三个 jar 放进服务端的 `mods/`，客户端也需要装（本模组是 **BOTH** 端）。
+将选好的文件放进对应实例的 `mods/`，移除旧的 Beyond EMC 副本。升级超越维度前先备份存档与配置，用副本核对余额和已学习物品。上游 [0.8.0](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/9224058) 调整了界面、合成格及存取 API。本项目只针对表中两个版本构建。详见[兼容性与验证记录](docs/compatibility-0.3.3.md)。
 
 ---
 
@@ -163,7 +156,7 @@
 | 无库存但买得起 | `floor(网络EMC ÷ 购买价)` | **扣除 EMC 换出物品** |
 | 买不起（可兑换数 = 0） | 不显示 | — |
 
-**0.3.0 起，第二类条目是"物化条目"——它们真实存在于网络存储里**（详见下一节）。
+第二类条目优先显示服务端物化的行。开启 `showVirtualEntries` 时，客户端会补齐其余已学习且买得起的物品。默认物化上限 512 只限制服务端创建的条目数，不限制学习或界面搜索。只遍历物品槽位的自动化设备仍受此上限影响。
 
 ### 物化：让"无库存但可兑换"的物品真实存在（0.3.0 新增）
 
@@ -339,12 +332,12 @@
 | 现象 | 可能原因 |
 |---|---|
 | 存入物品后没变成 EMC | 该物品没有 EMC 价值；或带组件且 `convertComponentItems=false`；或 EMC 表尚未就绪（需有玩家登录或 `/reload`） |
-| 界面里看不到已学习的物品 | EMC 余额不足（可兑换数为 0 时不显示）；或搜索框过滤掉了 |
+| 接口能取但界面搜不到 | 检查两端是否都已更新到 0.3.5，确认 `showVirtualEntries` 已启用，清空筛选后重开界面。可用 `/beyondemc why minecraft:diamond` 核对学习状态、价格与余额 |
 | 点击兑换没反应 | 看聊天栏的失败提示；或跑 `/beyondemc selftest` |
 | 网络接口抽不出东西 | 接口没有配置过滤器；或该物品未被网络学会；或余额不足 |
 | 蓝图大炮不认网络里的材料 | 先 `/beyondemc why <那个物品>`（逐条告诉你卡在哪道闸）；若全绿，再看日志有没有 `Create Mixin 已应用到 …` —— 没有这行 = 没装 Create 或版本不符 |
 | 大炮说某材料"无库存"，但你确信网络里换得出来 | 跑 `/beyondemc why <物品>`：结论行若显示"会看到 N 份"就是正常的（物化条目只是派生数据、缺失不影响取用）；显示"无库存"则看它上面第一条不成立的原因 |
-| 清单里某材料**永远**显示"还缺"，`why` 却说正常 | 确认用的是 0.3.2 最新构建（早期构建把网络数量按一组 64 截断，需求超过一组的材料永远"还缺"）；仍异常就用 `/beyondemc cannon <x> <y> <z>` 打印逐材料判定 |
+| 清单里某材料**永远**显示"还缺"，`why` 却说正常 | 确认使用 0.3.4（早期构建把网络数量按一组 64 截断，需求超过一组的材料永远"还缺"）；仍异常就用 `/beyondemc cannon <x> <y> <z>` 打印逐材料判定 |
 | 网络 EMC 无故减少 | 是否有自动化在反复"抽出→插回"同一网络（见上文副作用）；对照日志 `[BeyondEMC] 接口兑换：` 的频率 |
 | 日志出现"上一次物化刷新排了 … ms 仍未执行" | **正常自愈**：说明上一个刷新任务丢了、已自动重排。频繁出现才需要反馈 |
 | 日志出现"注入跳过：客户端还没有学习集合数据" | 正常现象，同步包稍后会到达 |
@@ -354,14 +347,9 @@
 ## 从源码构建
 
 ```bash
-git clone https://github.com/<你>/beyondemc.git
-cd beyondemc
-
-# 前置模组的 jar 不在仓库里（不重新分发第三方二进制）。
-# 构建时会自动从 CurseMaven 拉取，坐标见 docs/VERSIONS.md。
-# 若要离线构建，把两个 jar 放进 libs/ 即可（见 libs/README.md）。
-
-./gradlew build
+# 在仓库根目录，使用 JDK 21。离线依赖见 libs/README.md。
+./gradlew build                  # 超越维度 0.7.30
+./gradlew build -Pmodern         # 超越维度 0.9.0
 ```
 
 Windows 上如果没有配置 `JAVA_HOME`，可用随仓库提供的包装脚本：
@@ -374,7 +362,7 @@ tools\play.cmd                    # 双击即可启动客户端（开发用）
 > `tools/` 下的脚本是 Windows 专用的便利包装，里面的 JDK 路径是机器相关的，
 > 换机器时需要改；标准的 `gradlew` 不依赖它们。
 
-产物：`build/libs/beyondemc-1.21.1-neoforge-<版本>.jar`
+产物：`build/libs/beyondemc-1.21.1-neoforge-bd<超越维度版本>-<版本>.jar`
 
 工程文档（架构、设计决策、调研证据、各阶段实测报告）都在 `docs/` 下。
 

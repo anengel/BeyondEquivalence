@@ -58,11 +58,11 @@ versionRange="${minecraft_version_range}"
 ordering="NONE"
 side="BOTH"
 
-# 超越维度 Beyond Dimensions（0.7.30 基线）
+# 超越维度 Beyond Dimensions（按构建目标限定）
 [[dependencies.${mod_id}]]
 modId="beyonddimensions"
 type="required"
-versionRange="[0.7.30,)"
+versionRange="${bd_range}"
 ordering="AFTER"
 side="BOTH"
 

@@ -27,7 +27,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
  * （NeoForge 用 ASM 扫描注解，不会在服务端加载本类），因此这里引用 {@code Minecraft}
  * 是安全的。
  */
-@EventBusSubscriber(modid = BeyondEmc.MOD_ID, bus = EventBusSubscriber.Bus.GAME, value = Dist.CLIENT)
+@EventBusSubscriber(modid = BeyondEmc.MOD_ID, value = Dist.CLIENT)
 public final class ClientKnowledgeRefresh {
 
     private static long refreshCount = 0;
@@ -45,8 +45,8 @@ public final class ClientKnowledgeRefresh {
             return;
         }
         if (mc.player.containerMenu instanceof DimensionsNetMenu menu) {
-            // false = 完整更新（不只改数量），会把视图从真实存储重建一遍再重建索引，
-            // 而我们的注入挂在 buildIndexList 的 HEAD 上，因此这一次就能带上虚拟条目。
+            // 强制丢弃旧结果，清空知识时即使没有库存变更也不能残留虚拟行。
+            menu.markForceAllUpdateClientView();
             menu.updateViewerStorage(false);
             if (++refreshCount <= 5) {
                 BeyondEmc.LOGGER.info("[BeyondEMC] 知识同步到达，已触发界面重建（第 {} 次）", refreshCount);

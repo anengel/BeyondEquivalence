@@ -1,0 +1,20 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.zhuyuhang.beyondemc.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "AbstractUnorderedStorageLoadMixin",
+    "ClientNetStorageAccessor",
+    "DimensionsNetMixin",
+    "ItemUnifiedStorageHandlerMixin",
+    "UnifiedStorageExtractMixin"
+  ],
+  "client": [
+    "ClientNetStorageMixin"
+  ],
+  "server": [],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

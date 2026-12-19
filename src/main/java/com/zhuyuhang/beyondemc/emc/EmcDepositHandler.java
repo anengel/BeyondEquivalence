@@ -1,7 +1,6 @@
 package com.zhuyuhang.beyondemc.emc;
 
 import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
-import com.wintercogs.beyonddimensions.api.dimensionnet.helper.UnifiedStorageBeforeInsertHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
 import com.zhuyuhang.beyondemc.BeyondEmc;
@@ -20,26 +19,9 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * 存入折算钩子：把"有 EMC 价值的物品"换成"等值 EMC"存进维度网络。
- *
- * <p>挂在 BD 的官方扩展点 {@code UnifiedStorageBeforeInsertHandler} 上。选它的理由：
- * 它是**全仓库唯一的存入收口**（`UnifiedStorage.java:91`），且 BD 自己从未注册过任何 handler
- * —— 零竞争。所有进网路径（界面点击、背包 shift、批量转移、网络接口、漏斗、AE2/RS…）
- * 都收敛到这里，我们不需要写任何 Mixin。
- *
- * <h2>⚠️ 本方法必须是纯函数</h2>
- * BD 没把 {@code simulate} 参数传进钩子，所以"先模拟后提交"的调用方（如
- * `NetHopperBlockEntity.java:117/121`）会让我们按同样条件算两次；而且
- * {@code unzipMatterBall} 内部会**递归**调用 {@code insert}（`AbstractUnorderedStackHandler.java:624`）。
- * 因此本类**不持有任何按调用变化的状态**，只做一个确定性的输入→输出映射。
- *
- * <p>唯一的例外是"学习"这个副作用（写 {@link NetKnowledgeStore}）。它是幂等的 {@code Set.add}，
- * 代价见架构文档风险 R2：模拟调用也可能把一个物品记进学习集合。
- * 考虑到玩家手里本来就有该物品、而 ProjectE 的学习本就只需持有物品，这个偏差无实质套利空间，
- * 因此接受，不做额外的"真实提交确认"机制（那需要订阅 delta 事件 + 待定队列，复杂度不值当）。
- */
-public final class EmcDepositHandler implements UnifiedStorageBeforeInsertHandler.BeforeInsertHandler {
+/** 两代存储 API 共用定价策略，只有实际入库后才能学习、计数和刷新。 */
+public final class EmcDepositHandler {
+    public record Quote(KeyAmount beforeInsert, ItemInfo info, long price) {}
 
     private static final AtomicLong CONVERTED_ITEMS = new AtomicLong();
 
@@ -49,18 +31,16 @@ public final class EmcDepositHandler implements UnifiedStorageBeforeInsertHandle
 
     private static final AtomicLong LOGGED = new AtomicLong();
 
-    @Override
-    public @NotNull UnifiedStorageBeforeInsertHandler.BeforeInsertHandlerReturnInfo beforeInsert(
-            @NotNull KeyAmount originalInsert,
+    public static Quote quote(
             @NotNull KeyAmount tryInsert,
-            @NotNull DimensionsNet net) {
+            @org.jetbrains.annotations.Nullable DimensionsNet net) {
 
         // ---- 1. 网络为空（UnifiedStorage.getEmpty() 的壳）→ 原样放行 ----
         if (net == null) {
             return pass(tryInsert);
         }
 
-        // ---- 2. 空堆叠 ---- 
+        // ---- 2. 空堆叠 ----
         if (tryInsert.isEmpty()) {
             return pass(tryInsert);
         }
@@ -129,8 +109,14 @@ public final class EmcDepositHandler implements UnifiedStorageBeforeInsertHandle
             return pass(tryInsert);
         }
 
-        // ---- 11. 学习：用 getPersistentInfo 归一化，保证"同一种物品"的判定与 ProjectE 一致 ----
-        // 注意这一步有副作用，且无法区分 simulate —— 见类注释
+        return new Quote(new KeyAmount(EmcStackKey.INSTANCE, emc), info, sell);
+    }
+
+    public static void committed(DimensionsNet net, Quote quote, long count) {
+        if (count <= 0 || quote.info() == null) return;
+        ItemInfo info = quote.info();
+        long sell = quote.price();
+        long emc = NetEmcAccessor.saturatingMultiply(sell, count);
         try {
             ItemInfo persistent = IEMCProxy.INSTANCE.getPersistentInfo(info);
             if (NetKnowledgeStore.learn(net, persistent)) {
@@ -143,22 +129,14 @@ public final class EmcDepositHandler implements UnifiedStorageBeforeInsertHandle
             BeyondEmc.LOGGER.warn("[BeyondEMC] 记入学习集合失败（折算仍继续）: {}", info, t);
         }
 
-        long total = CONVERTED_ITEMS.addAndGet(tryInsert.amount());
-        long totalEmc = CONVERTED_EMC.addAndGet(emc);
+        CONVERTED_ITEMS.addAndGet(count);
+        CONVERTED_EMC.addAndGet(emc);
         if (LOGGED.getAndIncrement() < LOG_FIRST_N) {
             BeyondEmc.LOGGER.info("[BeyondEMC] 折算：{} ×{} → {} EMC（回收单价 {}）",
-                    info, tryInsert.amount(), emc, sell);
+                    info, count, emc, sell);
         }
 
-        // ---- 12. 触发点 ①：EMC 增加后重算物化条目（0.3.0）----
-        // ⚠️ 必须"延后"而不是就地刷新：此刻 EMC 【还没落库】—— 本钩子只能改插入内容，
-        // 真正的 insert 在返回之后才发生。scheduleRefresh 会把重算排到本 tick 结束之后，
-        // 那时 EMC 已经是终态（同一网络只排一次，连续存入不会放大成 N 次全量重算）。
         ItemMaterializer.scheduleRefresh(net);
-
-        // 返回 cancel=false + 换算后的 EMC 堆叠，让 BD 原生写入（自动持久化 + delta 广播）
-        return new UnifiedStorageBeforeInsertHandler.BeforeInsertHandlerReturnInfo(
-                new KeyAmount(EmcStackKey.INSTANCE, emc), false);
     }
 
     /**
@@ -187,14 +165,8 @@ public final class EmcDepositHandler implements UnifiedStorageBeforeInsertHandle
         return null;
     }
 
-    /**
-     * "什么都不做"的正确写法。     *
-     * <p>⚠️ 不能返回空的 KeyAmount 来表示"不处理"：`UnifiedStorage.java:98-99` 会把空结果
-     * 直接返回给调用方，界面槽位会认为插入失败而把物品留在原地。
-     * 必须原样返回当前堆叠，并显式 {@code cancel = false}。
-     */
-    private static UnifiedStorageBeforeInsertHandler.BeforeInsertHandlerReturnInfo pass(KeyAmount current) {
-        return new UnifiedStorageBeforeInsertHandler.BeforeInsertHandlerReturnInfo(current, false);
+    private static Quote pass(KeyAmount input) {
+        return new Quote(input, null, 0);
     }
 
     /** 累计折算过的物品数量（诊断用）。 */

@@ -24,18 +24,7 @@ import java.util.List;
  * <p>所以这里由**服务端算好单价**随包下发，客户端只做除法
  * `可兑换数 = floor(网络EMC ÷ 单价)`，既能随 EMC 变化实时更新，又不依赖客户端价格表。
  *
- * <h2>为什么不做增量</h2>
- * 集合只在"存入新物品"时增长，而存入本身就会触发 BD 的存储 delta 同步、进而重建界面。
- * 打开界面这种低频场景下一次全量完全可接受；增量需要维护"自上次同步以来的变更集合"，
- * 属于典型的过早优化。
- *
- * <h2>0.3.0：为什么要带上 {@code serverMaterialized}</h2>
- * 服务端开着物化时，"已学习但无库存"的物品已经是<b>服务端真实的存储条目</b>
- * （{@code EmcItemKey}），客户端不该再注入一遍虚拟条目 —— 否则同一个物品会出现<b>两行</b>
- * （{@code EmcItemKey} 行 + 客户端注入的 {@code ItemStackKey} 行）。
- *
- * <p>服务端配置没法直接读到客户端（远程客户端上 SERVER 配置不会加载），
- * 所以由服务端随包把这个事实下发给客户端。
+ * 打开时全量同步，新增物品使用 KnowledgeLearnedPacket。物化开关保留以兼容原有协议。
  */
 public record KnowledgeSyncPacket(int netId, List<LearnedEntry> learned, boolean serverMaterialized)
         implements CustomPacketPayload {

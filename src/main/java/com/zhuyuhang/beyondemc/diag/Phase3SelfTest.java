@@ -1,7 +1,7 @@
 package com.zhuyuhang.beyondemc.diag;
 
 import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
-import com.wintercogs.beyonddimensions.api.dimensionnet.helper.UnifiedStorageBeforeInsertHandler;
+import com.zhuyuhang.beyondemc.emc.EmcDepositHandler;
 import com.wintercogs.beyonddimensions.api.storage.key.KeyAmount;
 import com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey;
 import com.zhuyuhang.beyondemc.core.EmcAvailability;
@@ -20,10 +20,6 @@ import java.util.List;
 
 /**
  * 阶段 3 的诊断自检：折算钩子的各个安全门 + 网络学习集合。
- *
- * <p><b>为什么用 {@code UnifiedStorageBeforeInsertHandler.onBeforeInsert} 而不是真的 insert</b>：
- * 那是 BD 的公开静态入口，会按真实顺序链式调用全部已注册 handler（我们就是其中之一），
- * 因此能端到端验证钩子的路由与门禁，而不需要一个真实世界里的网络。
  *
  * <p><b>关于 EMC 表就绪</b>：阶段 1 已实测 —— 专用服务器上无玩家时 EMC 表**永远为空**
  * （{@code EMCRemapEvent} 不触发）。所以本自检对"是否折算"的断言是<b>自适应</b>的：
@@ -51,22 +47,22 @@ public final class Phase3SelfTest {
             StringBuilder detail = new StringBuilder();
 
             // (a) net == null（UnifiedStorage.getEmpty() 的壳）
-            var rNull = UnifiedStorageBeforeInsertHandler.onBeforeInsert(diamond64, null);
-            boolean nullOk = rNull.cancel() || same(rNull.beforeInsert(), diamond64);
+            var rNull = EmcDepositHandler.quote(diamond64, null);
+            boolean nullOk = same(rNull.beforeInsert(), diamond64);
             good &= nullOk;
             detail.append("net=null:").append(nullOk ? "OK" : "FAIL(" + rNull + ")");
 
             // (b) 非物品资源（EMC 自己送进来）
             KeyAmount emcInput = new KeyAmount(EmcStackKey.INSTANCE, 5000L);
-            var rEmc = UnifiedStorageBeforeInsertHandler.onBeforeInsert(emcInput, net);
-            boolean emcOk = !rEmc.cancel() && same(rEmc.beforeInsert(), emcInput);
+            var rEmc = EmcDepositHandler.quote(emcInput, net);
+            boolean emcOk = same(rEmc.beforeInsert(), emcInput);
             good &= emcOk;
             detail.append(" 非物品资源:").append(emcOk ? "OK" : "FAIL(" + rEmc + ")");
 
             // (c) 空堆叠
-            var rEmpty = UnifiedStorageBeforeInsertHandler.onBeforeInsert(
+            var rEmpty = EmcDepositHandler.quote(
                     new KeyAmount(ItemStackKey.EMPTY, 0L), net);
-            boolean emptyOk = rEmpty.cancel() || rEmpty.beforeInsert().isEmpty();
+            boolean emptyOk = rEmpty.beforeInsert().isEmpty();
             good &= emptyOk;
             detail.append(" 空堆叠:").append(emptyOk ? "OK" : "FAIL");
 
@@ -85,7 +81,7 @@ public final class Phase3SelfTest {
             LoadingGuard.enter();
             KeyAmount result;
             try {
-                result = UnifiedStorageBeforeInsertHandler.onBeforeInsert(diamond64, net).beforeInsert();
+                result = EmcDepositHandler.quote(diamond64, net).beforeInsert();
             } finally {
                 LoadingGuard.exit();
             }
@@ -101,7 +97,7 @@ public final class Phase3SelfTest {
 
         // ---- 3. 折算门禁 / 完整折算（按 EMC 表当前状态自适应断言）----
         try {
-            var r = UnifiedStorageBeforeInsertHandler.onBeforeInsert(diamond64, net);
+            var r = EmcDepositHandler.quote(diamond64, net);
             KeyAmount after = r.beforeInsert();
 
             if (!EmcAvailability.isReady()) {
@@ -117,7 +113,11 @@ public final class Phase3SelfTest {
                 // 已就绪：必须折算成 EMC，且数量 = 回收价 × 64
                 long sell = IEMCProxy.INSTANCE.getSellValue(ItemInfo.fromItem(Items.DIAMOND));
                 long expected = NetEmcAccessor.saturatingMultiply(sell, 64L);
-                boolean converted = !r.cancel()
+                var storage = net.getUnifiedStorage();
+                storage.insert(diamondKey, 64, true);
+                boolean pure = NetEmcAccessor.getEmc(net) == 0 && NetKnowledgeStore.snapshot(net).isEmpty();
+                storage.insert(diamondKey, 64, false);
+                boolean converted = pure && NetEmcAccessor.getEmc(net) == expected
                         && after.key() == EmcStackKey.INSTANCE
                         && after.amount() == expected;
                 boolean learned = NetKnowledgeStore.knows(net,
@@ -146,8 +146,9 @@ public final class Phase3SelfTest {
             boolean after = NetKnowledgeStore.knows(kNet, info);
             int size = NetKnowledgeStore.snapshot(kNet).size();
 
+            kNet.setDirty(false);
             NetKnowledgeStore.clear(kNet);
-            boolean clearedOk = !NetKnowledgeStore.knows(kNet, info);
+            boolean clearedOk = kNet.isDirty() && !NetKnowledgeStore.knows(kNet, info);
 
             if (!before && learned1 && !learned2 && after && size == 1 && clearedOk) {
                 out.add("OK   学习集合：未学→学会(true)→重复学(false)→可查→size=1→清空生效");

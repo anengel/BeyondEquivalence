@@ -296,8 +296,10 @@ public final class MaterializeSelfTest {
             Map<ItemInfo, Long> r = MaterializeMath.solve(100L, List.of(diamond, dirt, iron),
                     price, i -> i.equals(iron) ? 5L : 0L, 0);
             boolean excludesStock = r.size() == 2 && !r.containsKey(iron);
-            Map<ItemInfo, Long> poor = MaterializeMath.solve(3L, List.of(diamond, dirt), price, noStock, 0);
-            boolean excludesPoor = poor.size() == 1 && poor.getOrDefault(dirt, 0L) == 3L;
+            int[] stockReads = {0};
+            Map<ItemInfo, Long> poor = MaterializeMath.solve(3L, List.of(diamond, dirt), price,
+                    info -> { stockReads[0]++; return 0L; }, 0);
+            boolean excludesPoor = stockReads[0] == 1 && poor.size() == 1 && poor.getOrDefault(dirt, 0L) == 3L;
             Map<ItemInfo, Long> empty = MaterializeMath.solve(0L, List.of(diamond, dirt), price, noStock, 0);
             boolean excludesZero = empty.isEmpty();
 
@@ -360,14 +362,14 @@ public final class MaterializeSelfTest {
             DimensionsNet net = new DimensionsNet(true);
             EmcItemKey key = new EmcItemKey(ItemInfo.fromItem(Items.DIAMOND));
             KeyAmount in = new KeyAmount(key, 7L);
-            var ret = new EmcDepositHandler().beforeInsert(in, in, net);
-            boolean pass = !ret.cancel() && ret.beforeInsert().key() instanceof EmcItemKey
+            var ret = EmcDepositHandler.quote(in, net);
+            boolean pass = ret.beforeInsert().key() instanceof EmcItemKey
                     && ret.beforeInsert().amount() == 7L;
             if (pass) {
                 out.add("OK   折算放行：EmcDepositHandler 对 EmcItemKey 原样放行（物化写入不会被折算回 EMC）");
                 ok[0]++;
             } else {
-                out.add("FAIL 折算放行：cancel=" + ret.cancel() + " key=" + ret.beforeInsert().key()
+                out.add("FAIL 折算放行：key=" + ret.beforeInsert().key()
                         + " amount=" + ret.beforeInsert().amount());
             }
         } catch (Throwable t) {
