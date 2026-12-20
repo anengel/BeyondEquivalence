@@ -102,4 +102,41 @@ public final class StationScreenTest {
             if(!face.channels[2].out.equals("mekanism:oxygen"))throw new AssertionError("oxygen");
         }
     }
+    @SuppressWarnings("unchecked")
+    public static void pipe(Minecraft mc)throws Exception{
+        var screen=new PipeScreen(10);
+        mc.pushGuiLayer(screen);
+        screen.c=new com.zhuyuhang.beyondemc.station.PipeConfig(1);
+        screen.go(1);
+        if(net.neoforged.fml.ModList.get().isLoaded("jei")){
+            var water=new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,1000);
+            var type=ITypedIngredient.class;
+            var typed=(ITypedIngredient<Object>)Proxy.newProxyInstance(type.getClassLoader(),new Class[]{type},
+                (p,m,args)->m.getName().equals("getIngredient")?water:Optional.empty());
+            var slots=new CraftJei.PipeGhost().getTargetsTyped(screen,typed,true);
+            if(slots.size()!=9)throw new AssertionError("pipe water ghost");
+            slots.getFirst().accept(water);
+            if(!screen.c.rules[0][0].name.equals("minecraft:water"))throw new AssertionError("water");
+        }
+        screen.c=new com.zhuyuhang.beyondemc.station.PipeConfig(0);
+        screen.go(1);screen.c.mode=1;screen.c.filter[0]=1;
+        var sample=new ItemStack(Items.IRON_INGOT);
+        if(net.neoforged.fml.ModList.get().isLoaded("jei")){
+            var type=ITypedIngredient.class;
+            var typed=(ITypedIngredient<ItemStack>)Proxy.newProxyInstance(type.getClassLoader(),new Class[]{type},
+                (p,m,args)->Optional.of(sample));
+            var targets=new CraftJei.PipeGhost().getTargetsTyped(screen,typed,true);
+            if(targets.size()!=27)throw new AssertionError("pipe ghost");
+            targets.getFirst().accept(sample);
+        }else screen.ghost(0,sample,"");
+        if(!screen.c.rules[0][0].sample.item.is(Items.IRON_INGOT))throw new AssertionError("pipe item");
+        screen.mouseClicked(screen.x+31,screen.y+100,0);
+        var input=(net.minecraft.client.gui.components.EditBox)screen.getFocused();
+        input.setValue("minecraft:hopper");
+        screen.keyPressed(257,0,0);
+        if(!screen.c.rules[0][1].sample.item.is(Items.HOPPER))throw new AssertionError("pipe search");
+        screen.ghost(0,sample,"");
+        screen.c.rules[0][0].keep=100;
+        screen.resize(mc,screen.width,screen.height);
+    }
 }

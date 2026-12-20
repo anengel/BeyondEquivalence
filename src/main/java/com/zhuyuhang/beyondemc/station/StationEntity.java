@@ -35,7 +35,8 @@ public final class StationEntity extends BlockEntity {
     ItemStack pending=ItemStack.EMPTY;
     boolean raw;
     private static final class State {
-        int send,receive,lastSend,lastReceive,sendPulse,receivePulse,idle,skip,rule,source,prioritySource,destination;
+        long send,receive,lastSend,lastReceive;
+        int sendPulse,receivePulse,idle,skip,rule,source,prioritySource,destination;
         boolean powered;
         boolean[] filling=new boolean[SIZE];
         String reason="等待";
@@ -54,6 +55,14 @@ public final class StationEntity extends BlockEntity {
     DimensionsNet network(){return network<0?null:DimensionsNet.getNetFromId(network);}
     void bind(DimensionsNet net){
         if(!clear())throw new IllegalArgumentException("请先让暂存物品回库");
+        if(level instanceof net.minecraft.server.level.ServerLevel l)for(var d:SIDES){
+            var pos=worldPosition.relative(d);
+            if(l.hasChunkAt(pos) && l.getBlockEntity(pos) instanceof PipeEntity pipe){
+                var port=pipe.ports.get(d.getOpposite());
+                if(port!=null)port.pause();
+                pipe.changed();
+            }
+        }
         network=net==null?-1:net.getId();
         armed=false;changed();
     }
@@ -152,7 +161,9 @@ public final class StationEntity extends BlockEntity {
         var entries=recovery.get(BDDataComponents.ISTACK_SLOTS);
         if(entries==null || entries.size()!=1)return;
         var k=entries.getFirst();
-        long rest=net.getUnifiedStorage().insert(k.key(),k.amount(),false).amount();
+        long rest=k.key() instanceof com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey item
+                ?k.amount()-Transfer.insert(net,item.copyStackWithCount(k.amount()),true,false)
+                :net.getUnifiedStorage().insert(k.key(),k.amount(),false).amount();
         if(rest==k.amount())return;
         if(rest==0)recovery=ItemStack.EMPTY;
         else recovery.set(BDDataComponents.ISTACK_SLOTS,List.of(new KeyAmount(k.key(),rest)));
@@ -171,16 +182,22 @@ public final class StationEntity extends BlockEntity {
     void returnStock(DimensionsNet net,ItemStack s,boolean physical){
         int n=Transfer.insert(net,s,physical,false);
         if(n<s.getCount()){
+            if(physical && s.getCount()-n>s.getMaxStackSize()){
+                recovery=new ItemStack(BDItems.MATTER_COMPRESS_BALL.get());
+                recovery.set(BDDataComponents.ISTACK_SLOTS,List.of(new KeyAmount(
+                        new com.wintercogs.beyonddimensions.api.storage.key.impl.ItemStackKey(s),s.getCount()-n)));
+                setChanged();return;
+            }
             pending=s.copyWithCount(s.getCount()-n);
             raw=physical;setChanged();
         }
     }
     public IItemHandler port(Direction d){return ports[d.ordinal()];}
-    private boolean available(int i){
+    boolean available(int i){
         return !busy && armed && !isRemoved() && clear() && level!=null && !level.isClientSide && network>=0
                 && (faces[i].connection&PIPE)!=0;
     }
-    private int allowed(int i,boolean output,int n){
+    int allowed(int i,boolean output,int n){
         var f=faces[i];var s=states[i];
         if((f.direction&(output?SEND:RECEIVE))==0)return 0;
         return switch(f.redstone){
@@ -196,7 +213,7 @@ public final class StationEntity extends BlockEntity {
         var side=SIDES[input-1];
         return level.hasSignal(worldPosition.relative(side),side);
     }
-    private void moved(int i,boolean output,int n){
+    void moved(int i,boolean output,int n){
         if(n<=0)return;
         var s=states[i];s.reason="运行中";s.skip=s.idle=0;
         if(output)s.send+=n;else s.receive+=n;
@@ -211,7 +228,7 @@ public final class StationEntity extends BlockEntity {
             var s=states[i];var row=new CompoundTag();
             row.putString("why",!armed?"未启用":!clear()?"等待回库":faces[i].direction==0?"关闭":s.reason);
             if(faces[i].resources)for(var c:faces[i].channels)c.report(row);
-            row.putInt("out",s.lastSend);row.putInt("in",s.lastReceive);
+            row.putLong("out",s.lastSend);row.putLong("in",s.lastReceive);
             t.put(""+i,row);
         }
         return t;

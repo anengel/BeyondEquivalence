@@ -27,6 +27,7 @@ const args=['runServer','-PtestN='+n,'--offline','--console=plain','-Pisolated',
 if(process.env.BEYONDEMC_STORAGE_TEST==='1') args.push('-PstorageTest')
 if(tps && process.env.BEYONDEMC_TPS_MEDIA==='1')args.push('-PwithMekanism')
 if(tps)args.push('-PtpsTest='+tps)
+if(process.env.BEYONDEMC_PIPE==='1')args.push('-PwithMekanism','-PpipeTest')
 if(station)args.push('-PstationTest='+station)
 if(restart) args.push('-PrestartTest='+restart)
 if(variant==='modern') args.push('-Pmodern')

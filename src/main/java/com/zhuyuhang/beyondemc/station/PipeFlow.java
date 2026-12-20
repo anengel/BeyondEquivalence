@@ -1,0 +1,189 @@
+package com.zhuyuhang.beyondemc.station;
+
+import java.util.*;
+import net.minecraft.core.*;
+import net.minecraft.server.level.*;
+
+import com.zhuyuhang.beyondemc.config.BeyondEmcConfig;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import static com.zhuyuhang.beyondemc.station.PipeEntity.Port;
+
+/** One scheduler per connected component. No block tickers or travelling stacks. */
+final class PipeFlow {
+    private final int[] first=new int[4],turn=new int[4],sleep=new int[4];
+    private final Map<PipeEntity,Map<PipeEntity,PipeEntity>> paths=new LinkedHashMap<>();
+    private final Set<PipeEntity> lit=new HashSet<>();
+    static boolean capable(ServerLevel l,BlockPos pos,Direction face){
+        return l.getCapability(Capabilities.ItemHandler.BLOCK,pos,face)!=null ||
+            l.getCapability(Capabilities.FluidHandler.BLOCK,pos,face)!=null ||
+            l.getCapability(Capabilities.EnergyStorage.BLOCK,pos,face)!=null ||
+            ResourceChannel.MEK && ChemicalPort.neighbor(l,pos,face)!=null;
+    }
+    private Map<PipeEntity,PipeEntity> tree(PipeEntity start){
+        if(paths.size()>=32 && !paths.containsKey(start))paths.clear();
+        return paths.computeIfAbsent(start,root->{
+            var prev=new HashMap<PipeEntity,PipeEntity>();
+            var queue=new ArrayDeque<PipeEntity>();queue.add(root);prev.put(root,root);
+            while(!queue.isEmpty()){
+                var cur=queue.remove();
+                for(var d:StationEntity.SIDES){
+                    if(cur.cut(d))continue;
+                    var next=root.graph.nodes.get(cur.getBlockPos().relative(d));
+                    if(next!=null && root.line.equals(next.line) && !next.cut(d.getOpposite())
+                            && prev.putIfAbsent(next,cur)==null)queue.add(next);
+                }
+            }
+            return prev;
+        });
+    }
+    int distance(Port from,Port to){
+        var map=tree(from.pipe);int n=0;
+        for(var p=to.pipe;p!=from.pipe;p=map.get(p)){if(p==null)return Integer.MAX_VALUE;n++;}
+        return n;
+    }
+    void light(Port a,Port b,long time){
+        var prev=tree(a.pipe);
+        Direction exit=b.side;
+        for(var p=b.pipe;p!=null;p=prev.get(p)){
+            var parent=prev.get(p);
+            var pos=p.getBlockPos();
+            var delta=parent.getBlockPos().subtract(pos);
+            Direction entry=p==a.pipe?a.side:Direction.fromDelta(delta.getX(),delta.getY(),delta.getZ());
+            int mask=(65<<entry.ordinal()) | (1<<exit.ordinal());
+            if(p.lastFlow==time)mask|=p.flow;
+            p.lastFlow=time;lit.add(p);
+            p.flow=mask;
+            if(p==a.pipe)break;
+            exit=entry.getOpposite();
+        }
+    }
+    void run(ServerLevel l,PipeWorld.Group g){
+        long now=l.getGameTime();
+        lit.removeIf(p->{
+            if(now-p.lastFlow<5 && g.line.lights)return false;
+            p.flow=p.lastMask=0;p.sync();return true;
+        });
+        if(g.ends.isEmpty())return;
+        for(var p:g.ends){
+            if(!p.active() && p.pending.isEmpty())continue;
+            if(now%20==0){
+                System.arraycopy(p.sent,0,p.lastOut,0,4);System.arraycopy(p.received,0,p.lastIn,0,4);
+                Arrays.fill(p.sent,0);Arrays.fill(p.received,0);
+            }
+            if(p.paused)continue;
+            if(!l.hasChunkAt(p.pos)){p.pipe.graph.dirty=true;return;}
+            if(l.getBlockEntity(p.pos)!=p.seen || p.station()!=null && p.station().network!=p.net){p.pause();return;}
+            boolean signal=false;
+            for(var c:p.config)if(c.mode!=0 && c.signal!=0){signal=l.hasNeighborSignal(p.pipe.getBlockPos());break;}
+            if(signal!=p.powered){
+                if(signal)for(var c:p.config)if(c.signal==3)p.pulse[c.kind]=c.rate;
+                p.powered=signal;p.pipe.setChanged();Arrays.fill(sleep,0);
+            }
+            if(!p.pending.isEmpty() && now%5==0)new PipeAccess(l,p,p.pendingKind,PipeConfig.MAX).retry();
+        }
+        if(g.ends.size()<2 || !g.safe())return;
+        for(int k=0;k<(ResourceChannel.MEK?4:3);k++){
+            if(sleep[k]>0){sleep[k]--;continue;}
+            if(!schedule(l,g,k))sleep[k]=4;
+        }
+        for(var p:lit)if(p.flow!=p.lastMask){p.lastMask=p.flow;p.sync();}
+    }
+    static void debit(PipeAccess a,int n,boolean source){
+        var p=a.port;int k=a.kind;
+        a.remaining-=n;
+        if(source)p.sent[k]+=n;else p.received[k]+=n;
+        if(a.config.signal==3){p.pulse[k]-=n;p.pipe.setChanged();}
+    }
+    private boolean schedule(ServerLevel l,PipeWorld.Group g,int k){
+        var sources=new ArrayList<PipeAccess>();var targets=new ArrayList<PipeAccess>();
+        int cap=BeyondEmcConfig.pipeMaximum();
+        int fastest=0;
+        for(var p:g.ends){
+            var c=p.config[k];
+            if(c.mode==0 || p.paused || c.signal==1 && !p.powered || c.signal==2 && p.powered
+                    || c.signal==3 && p.pulse[k]<=0)continue;
+            var a=new PipeAccess(l,p,k,cap);
+            if(a.slots==0)continue;
+            if((c.mode&1)!=0 && p.pending.isEmpty()){sources.add(a);fastest=Math.max(fastest,c.rate);}
+            if((c.mode&2)!=0)targets.add(a);
+        }
+        if(sources.isEmpty() || targets.isEmpty())return false;
+        int limit=Math.min(cap,g.line.rates[k]>0?g.line.rates[k]:(int)Math.min(PipeConfig.MAX,8L*fastest));
+        int initial=limit;
+        Collections.rotate(sources,-Math.floorMod(first[k]++,sources.size()));
+        sources.sort(Comparator.comparingInt((PipeAccess a)->-a.config.priority).thenComparing(a->a.station!=null));
+        int operations=BeyondEmcConfig.pipeOperations();
+        for(var a:sources){
+            var p=a.port;
+            var list=new ArrayList<PipeAccess>();
+            for(var b:targets)if(!p.pos.equals(b.port.pos) && a.config.color==b.config.color &&
+                    (a.station==null || b.station==null || a.station.network!=b.station.network))list.add(b);
+            if(list.isEmpty())continue;
+            if(g.line.route==0)Collections.rotate(list,-Math.floorMod(turn[k],list.size()));
+            if(g.line.route==1)list.sort(Comparator.comparingInt(b->distance(p,b.port)));
+            list.sort(Comparator.comparingInt(b->-b.config.priority));
+            Set<Port> shown=null;
+            int misses=0;
+            while(a.remaining>0 && misses<a.slots && limit>0){
+                if(--operations<0 || p.pipe.graph.dirty || !p.pending.isEmpty())break;
+                int slot=Math.floorMod(p.cursor[k]++,a.slots);
+                misses++;
+                if(a.station!=null && k==0 && (slot>=Face.SIZE || a.station.faces[a.side].out[slot]==null)){
+                    operations++;continue;
+                }
+                var row=a.at(slot);
+                if(row==null || row.amount()<=0)continue;
+                var key=row.key();var source=a.config.match(0,key);
+                if(source==null)continue;
+                int want=Math.min(limit,a.remaining);
+                if(source.keep>0 && !(a.station!=null && k==0)){
+                    long count=a.stock(source,key);
+                    if(count<=source.keep)continue;
+                    want=(int)Math.min(want,count-source.keep);
+                }
+                for(int j=0;j<list.size();j++){
+                    var b=list.get(j);
+                    if(--operations<0)break;
+                    if(b.remaining<=0)continue;
+                    var dest=b.config.match(1,key);
+                    if(dest==null || b.config.mode==3 && b.config.match(0,key)!=null)continue;
+                    int n=Math.min(want,b.remaining);
+                    if(g.line.route==0 && list.size()>1)n=Math.min(n,Math.max(1,(int)(((long)a.config.rate+list.size()-1)/list.size())));
+                    long count=0;
+                    if(dest.target>0){
+                        count=b.stock(dest,key);
+                        if(count<0)continue;
+                        if(count>=dest.target){latch(b,dest,false);continue;}
+                        if(!dest.filling && count>=(dest.low==0?dest.target:dest.low))continue;
+                        latch(b,dest,true);n=(int)Math.min(n,dest.target-count);
+                    }
+                    int moved=a.send(slot,row,b,n,source.keep);
+                    if(moved<=0){if(!p.pending.isEmpty() || p.pipe.graph.dirty)break;continue;}
+                    if(a.station==null)a.change(key,-moved);
+                    if(b.station==null)b.change(key,moved);
+                    limit-=moved;debit(a,moved,true);debit(b,moved,false);
+                    if(dest.target>0 && count+moved>=dest.target)latch(b,dest,false);
+                    misses=0;
+                    if(g.line.lights && !p.pipe.graph.dirty){
+                        if(shown==null)shown=new HashSet<>();
+                        if(shown.add(b.port))light(p,b.port,l.getGameTime());
+                    }
+                    if(g.line.route==0){
+                        turn[k]++;
+                        if(list.size()>1){
+                            int end=j+1;
+                            while(end<list.size() && list.get(end).config.priority==b.config.priority)end++;
+                            list.remove(j);list.add(end-1,b);
+                        }
+                    }
+                    break;
+                }
+            }
+            if(operations<0 || limit==0 || p.pipe.graph.dirty)break;
+        }
+        return limit<initial;
+    }
+    void latch(PipeAccess b,PipeConfig.Entry e,boolean on){
+        if(e.filling!=on){e.filling=on;b.port.pipe.setChanged();}
+    }
+}

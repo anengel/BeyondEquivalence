@@ -106,7 +106,8 @@ public class BeyondEmc {
     }
 
     private void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("6");
+        var registrar = event.registrar("7");
+        com.zhuyuhang.beyondemc.station.PipePackets.register(registrar);
         com.zhuyuhang.beyondemc.station.StationPackets.register(registrar);
         com.zhuyuhang.beyondemc.craft.CraftPackets.register(registrar);
         registrar.playToClient(PanelPacket.TYPE, PanelPacket.CODEC, PanelPacket::handle);

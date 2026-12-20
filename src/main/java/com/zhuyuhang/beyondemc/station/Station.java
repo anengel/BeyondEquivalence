@@ -33,11 +33,18 @@ public final class Station extends Block implements EntityBlock {
     public static final DeferredItem<BlockItem> ITEM=ITEMS.registerSimpleBlockItem(BLOCK);
     public static final Supplier<BlockEntityType<StationEntity>> TYPE=TYPES.register("station",
             ()->BlockEntityType.Builder.of(StationEntity::new,BLOCK.get()).build(null));
+    public static final DeferredBlock<PipeBlock> PIPE=BLOCKS.register("pipe",PipeBlock::new);
+    public static final DeferredItem<BlockItem> PIPE_ITEM=ITEMS.registerSimpleBlockItem(PIPE);
+    public static final DeferredItem<Item> WRENCH=ITEMS.registerSimpleItem("wrench",new Item.Properties().stacksTo(1));
+    public static final Supplier<BlockEntityType<PipeEntity>> PIPE_TYPE=TYPES.register("pipe",
+            ()->BlockEntityType.Builder.of(PipeEntity::new,PIPE.get()).build(null));
     public static void register(IEventBus bus){
         BLOCKS.register(bus);ITEMS.register(bus);TYPES.register(bus);
         bus.addListener((BuildCreativeModeTabContentsEvent e)->{
-            if(e.getTabKey()==CreativeModeTabs.REDSTONE_BLOCKS)e.accept(ITEM.get());
+            if(e.getTabKey()==CreativeModeTabs.REDSTONE_BLOCKS){e.accept(ITEM.get());e.accept(PIPE_ITEM.get());e.accept(WRENCH.get());}
         });
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(PipeWorld::tick);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(PipeBlock::useTool);
         bus.addListener(ResourcePorts::register);
         bus.addListener((RegisterCapabilitiesEvent e)->e.registerBlockEntity(Capabilities.ItemHandler.BLOCK,TYPE.get(),
                 (station,side)->side==null?null:station.port(side)));

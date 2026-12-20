@@ -27,6 +27,14 @@ final class Transfer {
         }
     }
     static int offer(DimensionsNet net,Rule rule,int want,boolean simulate,IItemHandler destination,int slot,StationEntity station){
+        return perform(net,rule,want,simulate,station,destination==null?null:
+                stack->stack.getCount()-destination.insertItem(slot,stack,false).getCount());
+    }
+    static int deliver(DimensionsNet net,Rule rule,int want,StationEntity station,java.util.function.ToIntFunction<ItemStack> sink){
+        return perform(net,rule,want,false,station,sink);
+    }
+    private static int perform(DimensionsNet net,Rule rule,int want,boolean simulate,StationEntity station,
+                               java.util.function.ToIntFunction<ItemStack> sink){
         var key=new ItemStackKey(rule.item);
         var storage=net.getUnifiedStorage();
         long stock=storage.getStackByKey(key).amount();
@@ -54,9 +62,8 @@ final class Transfer {
         }
         int total=real+buy;
         int sent=total;
-        if(destination!=null && total>0){
-            var remaining=destination.insertItem(slot,rule.item.copyWithCount(total),false);
-            sent=total-Math.clamp(remaining.getCount(),0,total);
+        if(sink!=null && total>0){
+            sent=Math.clamp(sink.applyAsInt(rule.item.copyWithCount(total)),0,total);
             int refund=Math.min(total-sent,buy);
             long returned=refund>0?NetEmcAccessor.addEmc(net,unit*refund):0;
             // If the network filled during the callback, keep each unrefundable unit

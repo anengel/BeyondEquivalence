@@ -1,0 +1,69 @@
+{
+  "multipart": [
+    {
+      "apply": {
+        "model": "beyondemc:block/pipe"
+      }
+    },
+    {
+      "when": {
+        "down": "true"
+      },
+      "apply": {
+        "model": "beyondemc:block/pipe_arm",
+        "x": 90,
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "up": "true"
+      },
+      "apply": {
+        "model": "beyondemc:block/pipe_arm",
+        "x": 270,
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "north": "true"
+      },
+      "apply": {
+        "model": "beyondemc:block/pipe_arm",
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "when": {
+        "south": "true"
+      },
+      "apply": {
+        "model": "beyondemc:block/pipe_arm",
+        "x": 0,
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "west": "true"
+      },
+      "apply": {
+        "model": "beyondemc:block/pipe_arm",
+        "x": 0,
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "east": "true"
+      },
+      "apply": {
+        "model": "beyondemc:block/pipe_arm",
+        "x": 0,
+        "y": 90
+      }
+    }
+  ]
+}

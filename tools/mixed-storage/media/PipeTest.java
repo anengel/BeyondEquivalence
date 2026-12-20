@@ -1,0 +1,203 @@
+package com.zhuyuhang.beyondemc.station;
+
+import java.util.*;
+import net.minecraft.core.*;
+import net.minecraft.nbt.*;
+import net.minecraft.server.level.*;
+import net.minecraft.world.item.ItemStack;
+import com.wintercogs.beyonddimensions.api.storage.key.IStackKey;
+import com.wintercogs.beyonddimensions.api.storage.key.impl.*;
+
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
+import net.minecraft.server.MinecraftServer;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import com.wintercogs.beyonddimensions.api.dimensionnet.DimensionsNet;
+import java.nio.file.*;
+import com.zhuyuhang.beyondemc.emc.NetEmcAccessor;
+import com.zhuyuhang.beyondemc.network.NetworkData;
+import static com.zhuyuhang.beyondemc.station.StationTest.*;
+import static net.minecraft.world.item.Items.*;
+
+public class PipeTest {
+    static ServerLevel level;
+    static PipeWorld w;
+    static UUID owner;
+    static PipeEntity install(BlockPos pos){
+        level.setBlockAndUpdate(pos,Station.PIPE.get().defaultBlockState());
+        var e=(PipeEntity)level.getBlockEntity(pos);
+        w.place(level,e,owner);
+        return e;
+    }
+    static PipeEntity.Port port(PipeEntity p,Direction d,int mode){
+        w.rebuild(level);
+        var a=p.ports.get(d);
+        check(a!=null,"missing port "+d);
+        a.config[0].mode=mode;a.editor=owner;a.paused=false;p.changed();
+        return a;
+    }
+    static void run(PipeEntity e){
+        w.rebuild(level);
+        var g=w.groups.get(e);
+        g.flow.run(level,g);
+    }
+    static BarrelBlockEntity barrel(BlockPos p){
+        level.setBlockAndUpdate(p,Blocks.BARREL.defaultBlockState());
+        return (BarrelBlockEntity)level.getBlockEntity(p);
+    }
+    static void bulk(){
+        var player=FakePlayerFactory.getMinecraft(level);
+        var other=FakePlayerFactory.get(level,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"PipeTester"));
+        var net=DimensionsNet.createNewNetForPlayer(player,Long.MAX_VALUE,10000);
+        var dst=DimensionsNet.createNewNetForPlayer(other,Long.MAX_VALUE,10000);
+        dst.addManager(owner);
+        var pos=POS.south(4);
+        for(var pt:List.of(pos.west(),pos.east()))level.setBlockAndUpdate(pt,Station.BLOCK.get().defaultBlockState());
+        var src=(StationEntity)level.getBlockEntity(pos.west());
+        var end=(StationEntity)level.getBlockEntity(pos.east());
+        src.bind(net);end.bind(dst);
+        src.faces[E].direction=1;src.faces[E].out[0]=new Face.Rule(stack(IRON_INGOT,1));
+        end.faces[W].direction=2;end.faces[W].in[0]=new Face.Rule(stack(IRON_INGOT,1));end.faces[W].in[0].physical=true;
+        src.armed=end.armed=true;src.changed();end.changed();
+        put(net,IRON_INGOT,PipeConfig.MAX);
+        var e=install(pos);var a=port(e,Direction.WEST,1);var b=port(e,Direction.EAST,2);
+        a.config[0].rate=b.config[0].rate=PipeConfig.MAX;
+        w.rebuild(level);check(w.groups.get(e).permits(owner) && !w.groups.get(e).permits(other.getUUID()),"ACL");
+        long stamp=System.nanoTime();run(e);
+        log("bulk="+count(dst,IRON_INGOT)+" left="+count(net,IRON_INGOT)+" elapsedUs="+(System.nanoTime()-stamp)/1000);
+        check(count(net,IRON_INGOT)==0 && count(dst,IRON_INGOT)==PipeConfig.MAX,"bulk balance");
+        media.bulkMedia(src,end,a,b,()->run(e));
+        net.getUnifiedStorage().insert(key(IRON_INGOT),90,false);
+        long total=NetEmcAccessor.getEmc(net);
+        check(total>0,"learn iron");
+        run(e);check(NetEmcAccessor.getEmc(net)==total && count(dst,IRON_INGOT)==PipeConfig.MAX,"implicit cross buy");
+        NetworkData.of(net).setReserve(46*(total/90));
+        a.config[0].cross=true;e.changed();run(e);
+        check(NetEmcAccessor.getEmc(net)==46*(total/90) && count(dst,IRON_INGOT)==PipeConfig.MAX+44L,"explicit cross reserve");
+        log("cross default=0 explicit=44 reserve=46");
+        end.bind(net);check(b.paused,"station rebind");end.armed=true;b.net=net.getId();b.paused=false;e.changed();
+        put(net,IRON_INGOT,128);a.sent[0]=0;run(e);check(a.sent[0]==0,"same net");
+        a.config[0].mode=0;e.changed();
+    }
+    static void routing(){
+        var left=barrel(POS.west());var right=barrel(POS.east(3));
+        var start=install(POS);install(POS.east());var end=install(POS.east(2));
+        install(POS.south());install(POS.south().east());install(POS.south().east(2));
+        var a=port(start,Direction.WEST,1);var b=port(end,Direction.EAST,2);
+        var cfg=b.config[0];cfg.color=2;
+        var r=new PipeConfig.Entry();r.sample=new Face.Rule(stack(IRON_INGOT,1));r.low=16;r.target=64;
+        cfg.rules[1][0]=r;cfg.filter[1]=1;
+        left.setItem(0,stack(IRON_INGOT,64));left.setItem(1,stack(IRON_INGOT,64));
+        run(start);check(sum(right)==0,"color");
+        a.config[0].color=2;start.changed();level.destroyBlock(POS.east(),false);
+        run(start);check(sum(right)==64 && sum(left)==64,"loop reroute");
+        right.setItem(0,stack(IRON_INGOT,18));run(start);check(sum(right)==18,"trigger");
+        level.destroyBlock(POS.south().east(),false);
+        right.clearContent();run(start);check(sum(right)==0 && sum(left)==64,"disconnect");
+        install(POS.south().east());run(start);check(sum(right)==64 && sum(left)==0,"reconnect");
+        level.destroyBlock(POS.east(3),false);barrel(POS.east(3));run(start);check(b.paused,"replacement");
+        for(int i=0;i<27;i++)left.setItem(i,stack(STONE,64));
+        a.hold(0,key(GOLD_INGOT),9);a.config[0].mode=0;start.changed();
+        log("loop split reconnect color threshold replacement PASS");
+    }
+    static void merge(){
+        var pos=new BlockPos(3,230,3);
+        var first=install(pos);var second=install(pos.east(2));var bridge=install(pos.east());
+        w.rebuild(level);
+        check(w.groups.get(first)!=w.groups.get(second),"unexpected merge");
+        var actor=FakePlayerFactory.getMinecraft(level);
+        check(PipeBlock.wrench(actor,bridge,Direction.EAST).contains("确认"),"merge preview");
+        check(PipeBlock.wrench(actor,bridge,Direction.EAST).contains("已合并"),"merge");
+        w.rebuild(level);check(w.groups.get(first)==w.groups.get(second),"merge graph");
+        PipeBlock.wrench(actor,bridge,Direction.EAST);w.rebuild(level);
+        check(w.groups.get(first)!=w.groups.get(second),"wrench cut");
+        log("merge preview and wrench cut PASS");
+    }
+    static void controls(){
+        var pos=POS.south(6);
+        var left=barrel(pos.west());var right=barrel(pos.east());var high=barrel(pos.above());
+        var e=install(pos);var a=port(e,Direction.WEST,1);var b=port(e,Direction.EAST,2);
+        var h=port(e,Direction.UP,2);
+        a.config[0].rate=128;
+        for(int i=0;i<6;i++)left.setItem(i,stack(IRON_INGOT,64));
+        run(e);check(sum(right)==64 && sum(high)==64,"round robin");
+        h.config[0].priority=5;w.groups.get(e).line.rates[0]=32;
+        run(e);check(sum(high)==96 && sum(right)==64,"line cap priority");
+        a.config[0].signal=3;a.config[0].rate=16;e.changed();
+        run(e);check(sum(high)==96,"pulse off");
+        level.setBlockAndUpdate(pos.below(),Blocks.REDSTONE_BLOCK.defaultBlockState());
+        run(e);run(e);check(sum(high)==112,"pulse one");
+        var r=new PipeConfig.Entry();r.sample=new Face.Rule(stack(IRON_INGOT,1));r.keep=203;
+        a.config[0].rules[0][0]=r;a.config[0].signal=0;e.changed();
+        run(e);check(sum(left)==203 && sum(high)==117,"keep");
+        a.config[0].mode=0;
+        a.config[1].mode=1;b.config[1].mode=2;e.changed();
+        media.rejection(pos,()->run(e),a);
+        a.config[1].mode=0;e.changed();
+        log("quota roundRobin priority pulse keep partial refund PASS");
+    }
+    static final int N=64;
+    static MediaTest media=new MediaTest();
+    static BarrelBlockEntity[] from=new BarrelBlockEntity[N],to=new BarrelBlockEntity[N];
+    static PipeEntity[] pipes=new PipeEntity[N];
+    static long[] times=new long[100];
+    static long stamp;
+    static void setup(){
+        for(int i=0;i<N;i++){
+            var pos=new BlockPos(3+i%4*3,180+i/4*2,8);
+            from[i]=barrel(pos.west());to[i]=barrel(pos.east());media.pair(i,pos);
+            var e=install(pos);pipes[i]=e;
+            var a=port(e,Direction.WEST,1);var b=port(e,Direction.EAST,2);
+            for(int k=1;k<4;k++){a.config[k].mode=1;b.config[k].mode=2;}
+        }
+    }
+    public static boolean tick(MinecraftServer server,int tick)throws Exception{
+        level=server.overworld();w=PipeWorld.get(level);
+        if(tick==0){
+            level.getChunkAt(POS);level.setChunkForced(0,0,true);
+            owner=FakePlayerFactory.getMinecraft(level).getUUID();
+            if(Files.exists(Path.of("pipe.id"))){
+                var start=(PipeEntity)level.getBlockEntity(POS);
+                check(start!=null && start.ports.get(Direction.WEST).config[0].color==2,"load config");
+                var src=(BarrelBlockEntity)level.getBlockEntity(POS.west());
+                var port=start.ports.get(Direction.WEST);
+                check(port.pending.is(GOLD_INGOT) && port.pending.getCount()==9 && sum(src)==1728,"pending persisted");
+                src.clearContent();
+                new PipeAccess(level,port,0,1024).retry();
+                check(port.pending.isEmpty() && src.getItem(0).is(GOLD_INGOT) && sum(src)==9,"retry after restart");
+                log("pipe restart PASS");return true;
+            }
+            routing();bulk();controls();merge();
+        }
+
+        if(tick==130)setup();
+        if(tick>=131 && tick<=260){
+            for(int i=0;i<N;i++){
+                check(sum(to[i])==1024 && sum(from[i])==0,"item throughput "+i+" tick="+tick+" got="+sum(to[i]));
+                to[i].clearContent();
+            }
+            media.verifyPairs(N);
+        }
+        if(tick>=130 && tick<260)for(int i=0;i<N;i++){
+            for(int j=0;j<16;j++)from[i].setItem(j,stack(IRON_INGOT,64));
+            media.prepare(i);
+        }
+        int age=tick%130;
+        if(age==30)stamp=System.nanoTime();
+        if(age>30 || age==0 && tick>0){
+            var history=server.getTickTimesNanos();
+            times[age==0?99:age-31]=history[(server.getTickCount()-1)%history.length];
+            if(age==0){
+                Arrays.sort(times);
+                log(String.format(Locale.ROOT,"pipe n=%d TPS=%.3f mean=%.3f p95=%.3f max=%.3f",tick==130?0:N,1e11/(System.nanoTime()-stamp),Arrays.stream(times).average().orElseThrow()/1e6,times[94]/1e6,times[99]/1e6));
+            }
+        }
+        if(tick==260){
+            var start=(PipeEntity)level.getBlockEntity(POS);
+            check(start.ports.get(Direction.WEST).pending.getCount()==9,"pending under backpressure");
+            Files.writeString(Path.of("pipe.id"),"ok");
+            return true;
+        }
+        return false;
+    }
+}

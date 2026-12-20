@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    "beyondemc:station"
+    "beyondemc:station",
+    "beyondemc:pipe"
   ]
 }

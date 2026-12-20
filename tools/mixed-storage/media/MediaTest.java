@@ -29,19 +29,20 @@ import static com.zhuyuhang.beyondemc.station.StationTest.*;
 public final class MediaTest implements StationBenchmark.Resources {
     private static final Map<BlockPos,Tanks> tanks=new HashMap<>();
     private static class Tanks {
-        boolean partial;
+        boolean partial,reject;
         final EnergyStorage battery=new EnergyStorage(2_000_000);
         final FluidTank tank=new FluidTank(32_000){
             @Override public int fill(FluidStack stack,FluidAction action){
+                if(reject)return 0;
                 return super.fill(partial && action.execute()?stack.copyWithAmount(Math.min(777,stack.getAmount())):stack,action);
             }
         };
         final ChemicalUnifiedStorageHandler gas=new ChemicalUnifiedStorageHandler(new DimensionsNet(true).getUnifiedStorage());
     }
     @SubscribeEvent public static void register(RegisterCapabilitiesEvent e){
-        e.registerBlockEntity(Capabilities.FluidHandler.BLOCK,BlockEntityType.BARREL,(be,side)->tanks.get(be.getBlockPos()).tank);
-        e.registerBlockEntity(Capabilities.EnergyStorage.BLOCK,BlockEntityType.BARREL,(be,side)->tanks.get(be.getBlockPos()).battery);
-        e.registerBlockEntity(mekanism.common.capabilities.Capabilities.CHEMICAL.block(),BlockEntityType.BARREL,(be,side)->tanks.get(be.getBlockPos()).gas);
+        e.registerBlockEntity(Capabilities.FluidHandler.BLOCK,BlockEntityType.BARREL,(be,side)->tanks.computeIfAbsent(be.getBlockPos(),k->new Tanks()).tank);
+        e.registerBlockEntity(Capabilities.EnergyStorage.BLOCK,BlockEntityType.BARREL,(be,side)->tanks.computeIfAbsent(be.getBlockPos(),k->new Tanks()).battery);
+        e.registerBlockEntity(mekanism.common.capabilities.Capabilities.CHEMICAL.block(),BlockEntityType.BARREL,(be,side)->tanks.computeIfAbsent(be.getBlockPos(),k->new Tanks()).gas);
     }
     private final FluidStack water=new FluidStack(Fluids.WATER,16000);
     private final ChemicalStack oxygen=new ChemicalStack(MekanismAPI.CHEMICAL_REGISTRY.get(ResourceLocation.parse("mekanism:oxygen")),16000);
@@ -63,7 +64,7 @@ public final class MediaTest implements StationBenchmark.Resources {
         output[i]=tanks.computeIfAbsent(pos.east(),k->new Tanks());
         if(network==null){
             network=be.network();emc=NetEmcAccessor.getEmc(network);
-            for(var key:keys)check(network.getUnifiedStorage().insert(key,STOCK,false).amount()==0,"resource seed");
+        for(var key:keys)check(network.getUnifiedStorage().insert(key,STOCK,false).amount()==0,"resource seed");
             passive(be);
         }
         config(be.faces[W],RECEIVE);
@@ -123,7 +124,39 @@ public final class MediaTest implements StationBenchmark.Resources {
         dst.battery.extractEnergy(2_000_000,false);
         dst.gas.extractChemical(oxygen.copy(),Action.EXECUTE);
     }
-    public void verify(int n){
+    void bulkMedia(StationEntity src,StationEntity end,PipeEntity.Port a,PipeEntity.Port b,Runnable run){
+        config(src.faces[E],SEND);config(end.faces[W],RECEIVE);
+        for(int i=1;i<=3;i++){
+            src.faces[E].channels[i-1].rate=end.faces[W].channels[i-1].rate=PipeConfig.MAX;
+            a.config[i].mode=1;b.config[i].mode=2;a.config[i].rate=b.config[i].rate=PipeConfig.MAX;
+        }
+        src.changed();end.changed();a.pipe.changed();
+        for(var key:keys)check(src.network().getUnifiedStorage().insert(key,PipeConfig.MAX,false).amount()==0,"seed 21e8");
+        run.run();
+        for(var key:keys){
+            long sent=end.network().getUnifiedStorage().getStackByKey(key).amount();
+            check(src.network().getUnifiedStorage().getStackByKey(key).amount()==0 && sent==PipeConfig.MAX,"bulk media "+key+" received="+sent);
+        }
+        log("bulk water=2100000000 FE=2100000000 oxygen=2100000000");
+    }
+    void rejection(BlockPos pos,Runnable run,PipeEntity.Port port){
+        pair(0,pos);
+        var src=input[0];var dst=output[0];
+        src.tank.setFluid(water.copy());dst.partial=true;
+        port.config[1].rate=16000;
+        // Refuse the refund too. The first partial transfer must stop further extraction.
+        src.reject=true;run.run();
+        check(src.tank.isEmpty() && dst.tank.getFluidAmount()==777 && !port.pending.isEmpty(),"partial held");
+        src.reject=false;
+        var access=new PipeAccess((ServerLevel)port.pipe.getLevel(),port,1,16000);
+        access.retry();
+        check(port.pending.isEmpty() && src.tank.getFluidAmount()==15223 && dst.tank.getFluidAmount()==777,"retry refund");
+    }
+    void pair(int i,BlockPos pos){
+        input[i]=tanks.computeIfAbsent(pos.west(),k->new Tanks());
+        output[i]=tanks.computeIfAbsent(pos.east(),k->new Tanks());
+    }
+    void verifyPairs(int n){
         for(int i=0;i<n;i++){
             var src=input[i];var dst=output[i];
             check(src.tank.isEmpty() && dst.tank.getFluidAmount()==16000,"active water "+i);
@@ -131,6 +164,9 @@ public final class MediaTest implements StationBenchmark.Resources {
             check(src.gas.extractChemical(oxygen.copy(),Action.SIMULATE).isEmpty() &&
                   dst.gas.extractChemical(oxygen.copy(),Action.SIMULATE).getAmount()==16000,"active oxygen "+i);
         }
+    }
+    public void verify(int n){
+        verifyPairs(n);
         for(var key:keys)check(network.getUnifiedStorage().getStackByKey(key).amount()==STOCK,"network balance "+key);
         check(NetEmcAccessor.getEmc(network)==emc,"unexpected EMC change");
     }

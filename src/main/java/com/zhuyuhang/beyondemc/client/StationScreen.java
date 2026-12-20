@@ -151,7 +151,7 @@ public final class StationScreen extends Screen {
     }
     private void save(){
         for(var c:f.channels){
-            if(c.rate<1 || c.rate>ResourceChannel.LIMIT){note=MEDIA[c.kind]+"速率须在 1 至 10 亿之间";return;}
+            if(c.rate<1 || c.rate>ResourceChannel.LIMIT){note=MEDIA[c.kind]+"速率须在 1 至 21 亿之间";return;}
             if(c.kind!=1 && (c.direction&1)!=0 && c.out.isEmpty()){note="请选择送出的"+MEDIA[c.kind];return;}
             if(c.direction==3 && c.out.equals(c.in)){note="双向收发不可同种";return;}
         }
@@ -235,7 +235,7 @@ public final class StationScreen extends Screen {
             int a=i;int mode=i==side?f.arrows():modes[i];
             var row=stats.getCompound(""+i);
             btn(g,6+i*step,26,step-2,SIDES[i]+" "+DIR[mode],i==side,
-                    "送 "+row.getInt("out")+"/秒  收 "+row.getInt("in")+"/秒  "+row.getString("why"),
+                    "送 "+row.getLong("out")+"/秒  收 "+row.getLong("in")+"/秒  "+row.getString("why"),
                     ()->{if(!dirty)load(a);else note="请先保存或撤销";});
         }
         int col=(w-12)/4;
@@ -283,7 +283,7 @@ public final class StationScreen extends Screen {
             label(g,"JEI 可直接拖入",l+7,126,102,DIM);label(g,"补到 0 持续送",l+7,145,102,AMBER);
         }
         var stat=stats.getCompound(""+side);
-        label(g,"物品 送 "+stat.getInt("out")+"/秒  收 "+stat.getInt("in")+"/秒",8,151,l-14,WHITE);
+        label(g,"物品 送 "+stat.getLong("out")+"/秒  收 "+stat.getLong("in")+"/秒",8,151,l-14,WHITE);
         label(g,"面限速",8,h-60,46,DIM);label(g,"脉冲",112,h-60,37,DIM);
         if(!manager){
             label(g,""+f.rate,55,h-60,46,WHITE);label(g,""+f.batch,152,h-60,44,WHITE);

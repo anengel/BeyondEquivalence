@@ -15,6 +15,10 @@ allprojects {
         if(providers.gradleProperty('stationTest').isPresent()){
             folder=file('runs/station-'+variant+'-'+providers.gradleProperty('stationTest').get())
             neoForge.runs.server.systemProperty('mixed.station','true')
+            if(providers.gradleProperty('pipeTest').isPresent()){
+                sourceSets.main.java.srcDir('tools/mixed-storage/media')
+                neoForge.runs.server.systemProperty('mixed.pipe','true')
+            }
             def mods = System.getenv('BEYONDEMC_LOGISTICS')
             if (mods) {
                 dependencies.add('implementation', files(file(mods).readLines().findAll { it }))

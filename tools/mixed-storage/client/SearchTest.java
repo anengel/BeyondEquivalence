@@ -103,11 +103,14 @@ public class SearchTest {
             if(frames==42)com.zhuyuhang.beyondemc.client.StationScreenTest.open(mc);
             if(frames==49)screenshot(mc,"station");
             if(frames==56)screenshot(mc,"picker");
-            com.zhuyuhang.beyondemc.client.StationScreenTest.interact(mc,frames);
+            if(frames<=77)com.zhuyuhang.beyondemc.client.StationScreenTest.interact(mc,frames);
             if(frames==64)screenshot(mc,"resources");
             if(frames==68)screenshot(mc,"resourcePicker");
             if(frames==77)screenshot(mc,"chemical");
-            if(frames<77)return;
+            if(frames==77)com.zhuyuhang.beyondemc.client.StationScreenTest.pipe(mc);
+            if(frames<84)return;
+            screenshot(mc,"pipe");
+            BeyondEmc.LOGGER.info("SEARCH_TEST pipe selection=true search=true");
             BeyondEmc.LOGGER.info("SEARCH_TEST media MEK={} JEI={}",net.neoforged.fml.ModList.get().isLoaded("mekanism"),net.neoforged.fml.ModList.get().isLoaded("jei"));
             BeyondEmc.LOGGER.info("SEARCH_TEST station selection=true search=true");
             BeyondEmc.LOGGER.info("SEARCH_TEST PASS");

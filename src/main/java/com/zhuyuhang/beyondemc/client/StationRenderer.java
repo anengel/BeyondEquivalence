@@ -16,6 +16,7 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 @EventBusSubscriber(modid="beyondemc",value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
 public final class StationRenderer implements BlockEntityRenderer<StationEntity> {
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers e){
+        e.registerBlockEntityRenderer(Station.PIPE_TYPE.get(),context->new PipeRenderer());
         e.registerBlockEntityRenderer(Station.TYPE.get(),context->new StationRenderer());
     }
     @Override public void render(StationEntity station,float delta,PoseStack pose,MultiBufferSource buffers,int light,int overlay){

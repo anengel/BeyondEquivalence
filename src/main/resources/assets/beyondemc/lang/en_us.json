@@ -2,5 +2,7 @@
   "types.beyondemc.emc_type.name": "EMC",
   "types.beyondemc.emc_amount": "Stored: %s EMC",
   "types.beyondemc.emc_hint": "Deposit EMC-valued items to fill this up",
-  "block.beyondemc.station": "Dimensional Logistics Station"
+  "block.beyondemc.station": "Dimensional Logistics Station",
+  "block.beyondemc.pipe": "Dimensional Logistics Pipe",
+  "item.beyondemc.wrench": "Dimensional Wrench"
 }

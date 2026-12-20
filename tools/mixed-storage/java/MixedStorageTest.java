@@ -62,6 +62,13 @@ public final class MixedStorageTest {
     public static void tick(ServerTickEvent.Pre event) {
         if (!EmcAvailability.isReady() || step < 0) return;
         try {
+            if(Boolean.getBoolean("mixed.pipe")){
+                if((boolean)Class.forName("com.zhuyuhang.beyondemc.station.PipeTest")
+                        .getMethod("tick",net.minecraft.server.MinecraftServer.class,int.class).invoke(null,event.getServer(),step++)){
+                    step=-1;log("PASS pipe");
+                }
+                return;
+            }
             if(Boolean.getBoolean("mixed.tps")){
                 if(com.zhuyuhang.beyondemc.station.StationBenchmark.tick(event.getServer(),step++)){
                     step=-1;log("PASS tps");

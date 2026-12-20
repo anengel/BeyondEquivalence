@@ -23,6 +23,27 @@ public final class CraftJei implements IModPlugin {
         registry.addGhostIngredientHandler(CraftScreen.class,new Ghost());
         registry.addGuiScreenHandler(StationScreen.class,s->new Bounds(StationScreen.class,s.x,s.y,s.w,s.h,s.width,s.height));
         registry.addGhostIngredientHandler(StationScreen.class,new StationGhost());
+        registry.addGuiScreenHandler(PipeScreen.class,s->new Bounds(PipeScreen.class,s.x,s.y,s.w,s.h,s.width,s.height));
+        registry.addGhostIngredientHandler(PipeScreen.class,new PipeGhost());
+    }
+    static class PipeGhost implements IGhostIngredientHandler<PipeScreen> {
+        @Override public <I> List<Target<I>> getTargetsTyped(PipeScreen s, ITypedIngredient<I> value,boolean start){
+            var sample=value.getItemStack().orElse(null);
+            int k=s.c.kind;
+            String id=k==0?null:com.zhuyuhang.beyondemc.station.ResourceChannel.ingredient(k-1,value.getIngredient());
+            if(k==0?sample==null || sample.isEmpty():id==null)return List.of();
+            var cells=s.targets();
+            var list=new java.util.ArrayList<Target<I>>();
+            for(int i=0;i<cells.size();i++){
+                int cell=i;
+                list.add(new Target<I>(){
+                    public Rect2i getArea(){return cells.get(cell);}
+                    public void accept(I v){if(s.c.kind==k)s.ghost(cell,sample,id);}
+                });
+            }
+            return list;
+        }
+        public void onComplete(){}
     }
     static class StationGhost implements IGhostIngredientHandler<StationScreen> {
         @Override public <I> List<Target<I>> getTargetsTyped(StationScreen screen,ITypedIngredient<I> value,boolean start){

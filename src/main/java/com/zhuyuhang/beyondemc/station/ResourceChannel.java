@@ -20,7 +20,7 @@ import static com.zhuyuhang.beyondemc.station.Face.*;
 
 /** One non-item channel per medium and face. Amounts stay in native units, never EMC. */
 public final class ResourceChannel {
-    public static final int FLUID=0, ENERGY=1, CHEMICAL=2, COUNT=3, LIMIT=1_000_000_000;
+    public static final int FLUID=0, ENERGY=1, CHEMICAL=2, COUNT=3, LIMIT=PipeConfig.MAX;
     public static final boolean MEK=ModList.get().isLoaded("mekanism");
     public final int kind;
     public int direction, connection=3, rate;
@@ -150,7 +150,7 @@ public final class ResourceChannel {
         long done=output?storage.extract(k,n,simulate,false).amount():n-storage.insert(k,n,simulate).amount();
         return Math.clamp(done,0,n);
     }
-    private IStackHandlerWrapper<?> neighbor(Level level,BlockPos pos,Direction side){
+    IStackHandlerWrapper<?> neighbor(Level level,BlockPos pos,Direction side){
         if(kind==FLUID){
             var h=level.getCapability(Capabilities.FluidHandler.BLOCK,pos,side);
             return h==null?null:new FluidHandlerWrapper(h);
@@ -161,7 +161,7 @@ public final class ResourceChannel {
         }
         return MEK?ChemicalPort.neighbor(level,pos,side):null;
     }
-    private IStackKey<?> identify(Object stack){
+    IStackKey<?> identify(Object stack){
         if(kind==ENERGY)return EnergyStackKey.INSTANCE;
         if(stack instanceof FluidStack f)return f.isEmpty()?null:new FluidStackKey(f);
         return kind==CHEMICAL && MEK?ChemicalPort.identify(stack):null;
@@ -173,7 +173,7 @@ public final class ResourceChannel {
         if(level.getGameTime()%20==0){lastSent=sent;lastReceived=received;sent=received=0;}
         if(!resolve()){reason=kind==CHEMICAL && !MEK?"未装 Mekanism":"资源不可用";return;}
         int a=limit(be,side,true), b=limit(be,side,false);
-        if(a+b==0){if(usedIn+usedOut==0)reason="红石暂停";return;}
+        if(a==0 && b==0){if(usedIn==0 && usedOut==0)reason="红石暂停";return;}
         if((connection&ACTIVE)==0){if(sent+received==0)reason="等待管道";return;}
         if(skip>0){skip--;return;}
         Direction d=StationEntity.SIDES[side];
