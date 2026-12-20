@@ -96,7 +96,7 @@ public final class EmcDepositHandler {
         try {
             sell = IEMCProxy.INSTANCE.getSellValue(info);
         } catch (Throwable t) {
-            BeyondEmc.LOGGER.warn("[BeyondEMC] 查询回收价失败，本次按原样入库: {}", info, t);
+            BeyondEmc.LOGGER.warn("[Beyond Equivalence] 查询回收价失败，本次按原样入库: {}", info, t);
             return pass(tryInsert);
         }
         if (sell <= 0L) {
@@ -121,19 +121,19 @@ public final class EmcDepositHandler {
         try {
             ItemInfo persistent = IEMCProxy.INSTANCE.getPersistentInfo(info);
             if (NetKnowledgeStore.learn(net, persistent)) {
-                BeyondEmc.LOGGER.debug("[BeyondEMC] 网络 {} 学会新物品: {}", net.getId(), persistent);
+                BeyondEmc.LOGGER.debug("[Beyond Equivalence] 网络 {} 学会新物品: {}", net.getId(), persistent);
                 // 增量推给正在看这个网络的玩家：这样"存入新物品后不用关界面重开就能直接取出"
                 // （只在新学会时为 true，重复存入不会重复发）
                 KnowledgeSyncNotifier.notifyLearned(net, persistent);
             }
         } catch (Throwable t) {
-            BeyondEmc.LOGGER.warn("[BeyondEMC] 记入学习集合失败（折算仍继续）: {}", info, t);
+            BeyondEmc.LOGGER.warn("[Beyond Equivalence] 记入学习集合失败（折算仍继续）: {}", info, t);
         }
 
         CONVERTED_ITEMS.addAndGet(count);
         CONVERTED_EMC.addAndGet(emc);
         if (LOGGED.getAndIncrement() < LOG_FIRST_N) {
-            BeyondEmc.LOGGER.info("[BeyondEMC] 折算：{} ×{} → {} EMC（回收单价 {}）",
+            BeyondEmc.LOGGER.info("[Beyond Equivalence] 折算：{} ×{} → {} EMC（回收单价 {}）",
                     info, count, emc, sell);
         }
 

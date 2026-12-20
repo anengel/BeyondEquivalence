@@ -195,7 +195,7 @@ public final class BeyondEmcConfig {
             pipeMaximum=builder.comment("管线与抽取端口速率上限").defineInRange("pipeMaximum",2100000000,1,2100000000);
             stationRate=builder.comment("每台物流站每刻各方向主动搬运上限").defineInRange("stationRate",1024,1,65536);
             craftRate=builder.comment("每个网络每刻最多执行的工作台配方次数").defineInRange("craftRate",8,1,256);
-            builder.comment("Beyond EMC —— 服务端配置").push("deposit");
+            builder.comment("Beyond Equivalence —— 服务端配置").push("deposit");
             enableEmcDeposit = builder
                     .comment("存入物品时，把有 EMC 价值的物品折算成网络 EMC。关闭则全部按原逻辑入库。")
                     .define("enableEmcDeposit", true);

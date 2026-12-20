@@ -1,6 +1,6 @@
 <!--
  这份文件是给 GitHub Release 用的「粘贴版」说明（0.3.2）。
- 用法：在 https://github.com/anengel/beyondemc/releases/new 里，
+ 用法：在 https://github.com/anengel/BeyondEquivalence/releases/new 里，
        选 tag v0.3.2，把本文件从第一行正文开始的内容整段粘进描述框。
 
  说明：0.3.2 的主题是「让第三方看得见物化物品」。游玩行为相比 0.3.1 有一处**实质性放宽**：

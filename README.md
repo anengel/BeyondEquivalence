@@ -1,13 +1,13 @@
-# Beyond EMC（超越等价）
+# Beyond Equivalence（超越等价）
 
-<img src="src/main/resources/beyondemc.png" width="128" height="128" alt="Beyond EMC 青绿维度晶体与金色交换环">
+<img src="src/main/resources/beyondemc.png" width="128" height="128" alt="Beyond Equivalence 青绿维度晶体与金色交换环">
 
 把 **ProjectE（等价交换）的 EMC** 接进 **Beyond Dimensions（超越维度）的维度网络**。
 
 存入时有 EMC 价值的物品会**自动折算成网络 EMC**，并在网络界面或自动化接口里随时兑换回来。
 网络拥有一份**自己的、与玩家个人转换台无关的**已学习物品集合。
 
-**当前版本** [0.8.0](https://github.com/anengel/beyondemc/releases/tag/v0.8.0) · **Minecraft** 1.21.1 · **NeoForge** 21.1.249 · 许可证 MIT
+**当前版本** [0.8.1](https://github.com/anengel/BeyondEquivalence/releases/tag/v0.8.1) · **Minecraft** 1.21.1 · **NeoForge** 21.1.249 · 许可证 MIT
 
 [0.8.0 维度物流管、接线示例与双版本测试](docs/guide-0.8.0.md)
 
@@ -54,14 +54,16 @@
 
 ## 安装
 
-**两个 Beyond EMC 包只选一个，联机时两端使用相同版本。** 模组不内置前置。安装 [ProjectE 1.1.0](https://www.curseforge.com/minecraft/mc-mods/projecte/files/6611984)，然后按实际的超越维度版本选择。
+从 0.8.1 起，Beyond EMC 更名为 **Beyond Equivalence（超越等价）**，构建文件改用 `beyondequivalence-` 前缀。内部模组 ID 仍是 `beyondemc`，沿用原有的方块、物品、存档数据、配置文件和 `/beyondemc` 命令。升级时先移除旧包，同一实例只保留一份。
 
-| 超越维度 | Beyond EMC 文件名包含 | 额外必需前置 | 可选 JEI 测试组合 |
+**两个 Beyond Equivalence 包只选一个，联机时两端使用相同版本。** 模组不内置前置。安装 [ProjectE 1.1.0](https://www.curseforge.com/minecraft/mc-mods/projecte/files/6611984)，然后按实际的超越维度版本选择。
+
+| 超越维度 | Beyond Equivalence 文件名包含 | 额外必需前置 | 可选 JEI 测试组合 |
 |---|---|---|---|
 | [0.7.30](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/8812500) | `bd0.7.30` | 无 | 19.44.0.401 |
 | [0.9.0](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/10371830) | `bd0.9.0` | [CompixelUI 0.3.1](https://github.com/Frostbite-time/CompixelUI/releases/tag/v0.3.1) 的 1.21.1 NeoForge 发布包、[Kotlin for Forge 5.13.0](https://www.curseforge.com/minecraft/mc-mods/kotlin-for-forge/files/9641139) | [19.76.1.484](https://modrinth.com/mod/jei/version/Eynzc0hl) 需要 [MezzConfig](https://modrinth.com/mod/mezzconfig/version/sCHar43R) |
 
-将选好的文件放进对应实例的 `mods/`，移除旧的 Beyond EMC 副本。升级超越维度前先备份存档与配置，用副本核对余额和已学习物品。上游 [0.8.0](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/9224058) 调整了界面、合成格及存取 API。本项目只针对表中两个版本构建。详见[兼容性与验证记录](docs/compatibility-0.3.3.md)。
+将选好的文件放进对应实例的 `mods/`。升级超越维度前先备份存档与配置，用副本核对余额和已学习物品。上游 [0.8.0](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/9224058) 调整了界面、合成格及存取 API。本项目只针对表中两个版本构建。详见[兼容性与验证记录](docs/compatibility-0.3.3.md)。
 
 ---
 
@@ -69,7 +71,7 @@
 
 打开维度网络，点「合成」，搜索目标或从 JEI 拖入物品。输入新增数量即可预览合成树和 EMC 费用。管理者可切换到「定量补货」，设置目标库存和触发线。
 
-0.8.0 协议版本为 7，两端须使用对应的同版 JAR。首次升级建议备份世界。打开维度网络后点「图鉴」，在图鉴页点击物品取一件，按住 Shift 取一组。点星标可收藏。收支页可查看最近 200 条汇总，网络所有者或管理者可在管理页调整实物规则、优先物化和自动化保底。已学习且未物化的物品也能参与 JEI 填充，受自动化开关、物品策略和可用余额限制。
+0.8.1 沿用协议版本 7，两端须使用对应的同版 JAR。首次升级建议备份世界。打开维度网络后点「图鉴」，在图鉴页点击物品取一件，按住 Shift 取一组。点星标可收藏。收支页可查看最近 200 条汇总，网络所有者或管理者可在管理页调整实物规则、优先物化和自动化保底。已学习且未物化的物品也能参与 JEI 填充，受自动化开关、物品策略和可用余额限制。
 
 
 在「图鉴 → 设备」中，网络所有者和管理者能分别允许或禁止各类设备花费 EMC。喂食器默认允许自动兑换，AE2 和 RS 的优先清单展示默认关闭。超越维度 0.9.0 的存量发信器可在自身界面左上角切换读数。
@@ -367,7 +369,7 @@ JEI 读取完整的网络知识。**已学习但未物化的材料也能填充**
 它会逐项检查存储层、折算钩子、读档守卫、兑换服务、策略配置、Mixin 目标存活性、
 网络接口兑换、**物化**、**Create/第三方暴露**，并在日志里给出结论与原因。
 
-日志里带 `[BeyondEMC]` 前缀的行都是有意的诊断输出（含"注入跳过"的具体原因、
+日志里带 `[Beyond Equivalence]` 前缀的行都是有意的诊断输出（含"注入跳过"的具体原因、
 "接口兑换"的扣费明细）。启动时也会自动跑一遍自检并写进日志。
 
 ### 常见现象
@@ -381,7 +383,7 @@ JEI 读取完整的网络知识。**已学习但未物化的材料也能填充**
 | 蓝图大炮不认网络里的材料 | 先 `/beyondemc why <那个物品>`（逐条告诉你卡在哪道闸）；若全绿，再看日志有没有 `Create Mixin 已应用到 …` —— 没有这行 = 没装 Create 或版本不符 |
 | 大炮说某材料"无库存"，但你确信网络里换得出来 | 跑 `/beyondemc why <物品>`：结论行若显示"会看到 N 份"就是正常的（物化条目只是派生数据、缺失不影响取用）；显示"无库存"则看它上面第一条不成立的原因 |
 | 清单里某材料**永远**显示"还缺"，`why` 却说正常 | 确认使用 0.3.4（早期构建把网络数量按一组 64 截断，需求超过一组的材料永远"还缺"）；仍异常就用 `/beyondemc cannon <x> <y> <z>` 打印逐材料判定 |
-| 网络 EMC 无故减少 | 是否有自动化在反复"抽出→插回"同一网络（见上文副作用）；对照日志 `[BeyondEMC] 接口兑换：` 的频率 |
+| 网络 EMC 无故减少 | 是否有自动化在反复"抽出→插回"同一网络（见上文副作用）；对照日志 `[Beyond Equivalence] 接口兑换：` 的频率 |
 | 日志出现"上一次物化刷新排了 … ms 仍未执行" | **正常自愈**：说明上一个刷新任务丢了、已自动重排。频繁出现才需要反馈 |
 | 日志出现"注入跳过：客户端还没有学习集合数据" | 正常现象，同步包稍后会到达 |
 
@@ -405,7 +407,7 @@ tools\play.cmd                    # 双击即可启动客户端（开发用）
 > `tools/` 下的脚本是 Windows 专用的便利包装，里面的 JDK 路径是机器相关的，
 > 换机器时需要改；标准的 `gradlew` 不依赖它们。
 
-产物：`build/libs/beyondemc-1.21.1-neoforge-bd<超越维度版本>-<版本>.jar`
+产物：`build/libs/beyondequivalence-1.21.1-neoforge-bd<超越维度版本>-<版本>.jar`
 
 工程文档（架构、设计决策、调研证据、各阶段实测报告）都在 `docs/` 下。
 

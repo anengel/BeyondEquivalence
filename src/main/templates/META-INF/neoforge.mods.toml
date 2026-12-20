@@ -1,9 +1,11 @@
-# Beyond EMC —— neoforge.mods.toml 模板
+# Beyond Equivalence —— neoforge.mods.toml 模板
 # ${} 占位符由 build.gradle 的 generateModMetadata 任务从 gradle.properties 展开
 
 modLoader="javafml"
 loaderVersion="${loader_version_range}"
 license="${mod_license}"
+
+issueTrackerURL="https://github.com/anengel/BeyondEquivalence/issues"
 
 [[mods]]
 modId="${mod_id}"
@@ -12,13 +14,8 @@ displayName="${mod_name}"
 authors="${mod_authors}"
 description='''${mod_description}'''
 # 图标：文件位于 jar 根（src/main/resources/beyondemc.png），在 Mods 列表里显示
+displayURL="https://github.com/anengel/BeyondEquivalence"
 logoFile="beyondemc.png"
-
-# ============ 发布前待填（需要你的仓库 / 项目地址）============
-# 取消注释并填入实际地址即可。这三项都是可选的，但发布平台上通常会要求 issueTrackerURL。
-# issueTrackerURL="https://github.com/<你>/<仓库>/issues"
-# displayURL="https://github.com/<你>/<仓库>"
-# updateJSONURL="https://raw.githubusercontent.com/<你>/<仓库>/main/update.json"
 
 # ============ Mixin ============
 # 1.21.1 下该块只支持 config 一个键

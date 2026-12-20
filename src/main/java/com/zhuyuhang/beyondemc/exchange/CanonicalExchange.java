@@ -75,13 +75,13 @@ public final class CanonicalExchange {
             // 不稳定就保守拒绝 —— 兑换是扣钱的操作，宁可拒绝也不要铸造身份不明的对象。
             ItemInfo roundTrip = IEMCProxy.INSTANCE.getPersistentInfo(ItemInfo.fromStack(canonical));
             if (!info.equals(roundTrip)) {
-                BeyondEmc.LOGGER.warn("[BeyondEMC] 物品身份往返不稳定，已拒绝兑换: {} → {} → {}",
+                BeyondEmc.LOGGER.warn("[Beyond Equivalence] 物品身份往返不稳定，已拒绝兑换: {} → {} → {}",
                         requested, info, roundTrip);
                 return null;
             }
             return new Resolved(info, canonical);
         } catch (Throwable t) {
-            BeyondEmc.LOGGER.warn("[BeyondEMC] 归一化物品身份失败，已拒绝兑换: {}", requested, t);
+            BeyondEmc.LOGGER.warn("[Beyond Equivalence] 归一化物品身份失败，已拒绝兑换: {}", requested, t);
             return null;
         }
     }

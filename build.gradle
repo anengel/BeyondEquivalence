@@ -20,7 +20,7 @@ version = mod_version
 group = mod_group_id
 
 base {
-    archivesName = "${mod_id}-${minecraft_version}-neoforge-bd${bdVersion}"
+    archivesName = "${project.name}-${minecraft_version}-neoforge-bd${bdVersion}"
 }
 
 // 1.21.1 随游戏分发 Java 21
@@ -172,7 +172,7 @@ dependencies {
         runtimeOnly(jeiJar.exists()
                 ? files(jeiJar)
                 : "mezz.jei:jei-1.21.1-neoforge:${jei_version}")
-        logger.lifecycle("[BeyondEMC] withJei 已启用：JEI ${jei_version} 会进入 run 类路径")
+        logger.lifecycle("[Beyond Equivalence] withJei 已启用：JEI ${jei_version} 会进入 run 类路径")
     }
 
     // ------------------------------------------------------------
@@ -197,11 +197,11 @@ dependencies {
     if (providers.gradleProperty('withCreate').isPresent()) {
         if (!createJar.exists()) {
             throw new GradleException(
-                    "[BeyondEMC] withCreate 已启用，但找不到 ${createJar}。"
+                    "[Beyond Equivalence] withCreate 已启用，但找不到 ${createJar}。"
                             + " 获取方式见 libs/README.md（文件名必须是 ASCII，不能带中文方括号前缀）。")
         }
         runtimeOnly files(createJar)
-        logger.lifecycle("[BeyondEMC] withCreate 已启用：Create ${create_version} 会进入 run 类路径")
+        logger.lifecycle("[Beyond Equivalence] withCreate 已启用：Create ${create_version} 会进入 run 类路径")
     }
 }
 

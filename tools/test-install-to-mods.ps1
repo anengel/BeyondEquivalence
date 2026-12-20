@@ -21,10 +21,11 @@
  全程只在仓库内的临时沙盒里操作，**不碰任何真实游戏实例**。
 
  用法：pwsh -NoProfile -ExecutionPolicy Bypass -File tools\test-install-to-mods.ps1
+      加 -Modern 测试超越维度 0.9.0，默认测试 0.7.30。
       加 -KeepSandbox 可保留沙盒目录以便人工查看。
 #>
 
-param([switch]$KeepSandbox)
+param([switch]$KeepSandbox, [switch]$Modern)
 
 $ErrorActionPreference = 'Stop'
 
@@ -73,14 +74,15 @@ if (Test-Path -LiteralPath (Join-Path $repo '.tmp-installer-test')) {
 }
 New-Item -ItemType Directory -Path $sandbox -Force | Out-Null
 
-$artifact = Get-ChildItem -LiteralPath $outLibs -Filter '*.jar' -File -ErrorAction SilentlyContinue |
+$bdVersion = if ($Modern) { '0.9.0' } else { '0.7.30' }
+$artifact = Get-ChildItem -LiteralPath $outLibs -Filter "beyondequivalence-*-bd$bdVersion-*.jar" -File -ErrorAction SilentlyContinue |
             Where-Object { $_.Name -notmatch 'sources|javadoc' } |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $artifact) { Bad "找不到构建产物，请先 build。"; exit 1 }
 
 # 1) 中文前缀 + 方括号的异名前置（内容与 libs/ 里那份一致）
 $fixtures = @()
-foreach ($pat in @('*projecte*.jar', '*beyonddimensions*.jar')) {
+foreach ($pat in @('*projecte*.jar', "beyonddimensions-1.21.1-$bdVersion.jar")) {
     $src = Get-ChildItem -LiteralPath $libs -Filter $pat -File -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($src) { $fixtures += $src }
 }
@@ -94,10 +96,16 @@ Copy-Item -LiteralPath $artifact.FullName  -Destination (Join-Path $sandbox 'bey
 Info "初始沙盒内容："
 (Get-ChildItem -LiteralPath $sandbox -Filter '*.jar').Name | Sort-Object | ForEach-Object { Info "   $_" }
 
+# 3) 同名前缀不足以识别本模组，安装器不应按文件名移除未知文件。
+$unrelated = Join-Path $sandbox 'beyondemc-another-project.jar'
+New-Item -ItemType File -Path $unrelated | Out-Null
+
 # ---------------------------------------------------------------- 跑安装器
 Info ""
 Info "--- 运行 install-to-mods.ps1 ---"
-& pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'install-to-mods.ps1') -ModsPath $sandbox -Yes
+$variantArgs = @()
+if ($Modern) { $variantArgs += '-Modern' }
+& pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'install-to-mods.ps1') -ModsPath $sandbox -Yes @variantArgs
 $installerExit = $LASTEXITCODE
 Info "安装器退出码: $installerExit"
 if ($installerExit -ne 0) { Bad "[FAIL] 安装器返回非 0 退出码"; $fail++ }
@@ -106,6 +114,12 @@ if ($installerExit -ne 0) { Bad "[FAIL] 安装器返回非 0 退出码"; $fail++
 Info ""
 Info "--- 断言 ---"
 $jars = @(Get-ChildItem -LiteralPath $sandbox -Filter '*.jar')
+if (-not (Test-Path -LiteralPath (Join-Path $sandbox $artifact.Name))) {
+    Bad "[FAIL] 未安装对应版本的新名称构建包"; $fail++
+}
+if (-not (Test-Path -LiteralPath $unrelated)) {
+    Bad "[FAIL] 误移除其他同名前缀文件"; $fail++
+}
 $byId = @{}
 foreach ($j in $jars) {
     foreach ($id in (Get-JarModIds $j.FullName)) {

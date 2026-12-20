@@ -38,7 +38,7 @@ public final class EmcAvailability {
     public static void onRemap(EMCRemapEvent event) {
         int n = REMAP_COUNT.incrementAndGet();
         ready = true;
-        BeyondEmc.LOGGER.info("[BeyondEMC] 收到 EMCRemapEvent（第 {} 次），EMC 表已就绪：钻石 购买价={}，回收价={}",
+        BeyondEmc.LOGGER.info("[Beyond Equivalence] 收到 EMCRemapEvent（第 {} 次），EMC 表已就绪：钻石 购买价={}，回收价={}",
                 n,
                 IEMCProxy.INSTANCE.getValue(ItemInfo.fromItem(Items.DIAMOND)),
                 IEMCProxy.INSTANCE.getSellValue(ItemInfo.fromItem(Items.DIAMOND)));

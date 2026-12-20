@@ -70,7 +70,7 @@ public final class BeyondEmcCreateMixinPlugin implements IMixinConfigPlugin {
     @Override
     public void onLoad(String mixinPackage) {
         // 这一行本身就是判据：它出现 = NeoForge 确实加载了这个 mixin 配置。
-        BeyondEmc.LOGGER.info("[BeyondEMC] Create Mixin 配置已加载（package={}）", mixinPackage);
+        BeyondEmc.LOGGER.info("[Beyond Equivalence] Create Mixin 配置已加载（package={}）", mixinPackage);
     }
 
     @Override
@@ -78,7 +78,7 @@ public final class BeyondEmcCreateMixinPlugin implements IMixinConfigPlugin {
         boolean present = detectCreate();
         if (!gateLogged) {
             gateLogged = true;
-            BeyondEmc.LOGGER.info("[BeyondEMC] Create Mixin 门控判定：create 在类路径上={}（判据={}），目标={}",
+            BeyondEmc.LOGGER.info("[Beyond Equivalence] Create Mixin 门控判定：create 在类路径上={}（判据={}），目标={}",
                     present, CREATE_PROBE_CLASS, targetClassName);
         }
         return present;
@@ -108,6 +108,6 @@ public final class BeyondEmcCreateMixinPlugin implements IMixinConfigPlugin {
     @Override
     public void postApply(String targetClassName, ClassNode targetClass,
                           String mixinClassName, IMixinInfo mixinInfo) {
-        BeyondEmc.LOGGER.info("[BeyondEMC] Create Mixin 已应用到 {}（{}）", targetClassName, mixinClassName);
+        BeyondEmc.LOGGER.info("[Beyond Equivalence] Create Mixin 已应用到 {}（{}）", targetClassName, mixinClassName);
     }
 }

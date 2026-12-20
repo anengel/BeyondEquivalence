@@ -1,5 +1,5 @@
 @echo off
-rem Install Beyond EMC (plus its two required mods) into a Minecraft mods folder.
+rem Install Beyond Equivalence (plus its two required mods) into a Minecraft mods folder.
 rem Double-click this file. ASCII only on purpose: cmd.exe mangles UTF-8.
 setlocal
 set "SCRIPT=%~dp0install-to-mods.ps1"

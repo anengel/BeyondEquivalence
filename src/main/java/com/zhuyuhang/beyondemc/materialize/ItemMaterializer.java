@@ -180,7 +180,7 @@ public final class ItemMaterializer {
                 case LEDGER -> {
                     if (!ledgerWarned) {
                         ledgerWarned = true;
-                        BeyondEmc.LOGGER.warn("[BeyondEMC] materializeMode=LEDGER 尚未实现"
+                        BeyondEmc.LOGGER.warn("[Beyond Equivalence] materializeMode=LEDGER 尚未实现"
                                 + "（需自实现持久化/同步/合并/销毁），当前按 OFF 处理：清空物化条目");
                     }
                     clear(net);
@@ -207,11 +207,11 @@ public final class ItemMaterializer {
 
             long seq = REFRESH_COUNT.incrementAndGet();
             if (LOGGED.getAndIncrement() < LOG_FIRST_N) {
-                BeyondEmc.LOGGER.info("[BeyondEMC] 物化（第 {} 次）：网络 {} EMC={} → {} 条物化条目",
+                BeyondEmc.LOGGER.info("[Beyond Equivalence] 物化（第 {} 次）：网络 {} EMC={} → {} 条物化条目",
                         seq, net.getId(), emc, want.size());
             }
         } catch (Throwable t) {
-            BeyondEmc.LOGGER.error("[BeyondEMC] 物化失败（折算/兑换/抽取不受影响）", t);
+            BeyondEmc.LOGGER.error("[Beyond Equivalence] 物化失败（折算/兑换/抽取不受影响）", t);
         }
     }
 
@@ -242,7 +242,7 @@ public final class ItemMaterializer {
                 refresh(net);
             }
         } catch (Throwable t) {
-            BeyondEmc.LOGGER.error("[BeyondEMC] 批量物化失败", t);
+            BeyondEmc.LOGGER.error("[Beyond Equivalence] 批量物化失败", t);
         }
     }
 
@@ -292,7 +292,7 @@ public final class ItemMaterializer {
             }
             if (unmet > 0L) {
                 // 只可能是网络槽位已满（slotMaxSize）。不是错误，但值得知道。
-                BeyondEmc.LOGGER.warn("[BeyondEMC] 网络 {} 槽位不足，有 {} 份物化条目未能写入", net.getId(), unmet);
+                BeyondEmc.LOGGER.warn("[Beyond Equivalence] 网络 {} 槽位不足，有 {} 份物化条目未能写入", net.getId(), unmet);
             }
         } finally {
             MaterializingGuard.exit();
@@ -325,7 +325,7 @@ public final class ItemMaterializer {
                 storage.extract(new EmcItemKey(e.getKey()), e.getValue(), false, false);
             }
         } catch (Throwable t) {
-            BeyondEmc.LOGGER.error("[BeyondEMC] 清空物化条目失败", t);
+            BeyondEmc.LOGGER.error("[Beyond Equivalence] 清空物化条目失败", t);
         } finally {
             MaterializingGuard.exit();
         }

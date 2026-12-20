@@ -73,7 +73,7 @@ public final class EmcItemFilter {
                 String key = which + ":" + entry;
                 if (WARNED.add(key)) {
                     com.zhuyuhang.beyondemc.BeyondEmc.LOGGER.warn(
-                            "[BeyondEMC] 配置 {} 里的条目无法解析，已忽略：{}", which, entry);
+                            "[Beyond Equivalence] 配置 {} 里的条目无法解析，已忽略：{}", which, entry);
                 }
             }
         }

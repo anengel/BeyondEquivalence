@@ -71,16 +71,16 @@ public record ExchangeRequestPacket(int netId, ItemStack template, int count, Ex
         // 成功默认【完全不提示】（实测反馈：不要取出时有字幕弹窗在屏幕中间），
         // 想开提示可以用配置 exchangeFeedback 改成 CHAT / ACTION_BAR。
         if (!result.success()) {
-            player.displayClientMessage(Component.literal("[BeyondEMC] " + result.message()), false);
+            player.displayClientMessage(Component.literal("[Beyond Equivalence] " + result.message()), false);
         } else {
             switch (com.zhuyuhang.beyondemc.config.BeyondEmcConfig.exchangeFeedback()) {
                 case NONE -> {
                     // 什么都不做
                 }
                 case CHAT -> player.displayClientMessage(
-                        Component.literal("[BeyondEMC] " + result.message()), false);
+                        Component.literal("[Beyond Equivalence] " + result.message()), false);
                 case ACTION_BAR -> player.displayClientMessage(
-                        Component.literal("[BeyondEMC] " + result.message()), true);
+                        Component.literal("[Beyond Equivalence] " + result.message()), true);
             }
         }
     }

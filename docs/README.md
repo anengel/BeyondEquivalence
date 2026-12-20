@@ -1,4 +1,4 @@
-# BeyondEMC 项目资料库
+# Beyond Equivalence 项目资料库
 
 > 本目录是"Minecraft 1.21.1 NeoForge 附属模组：把 EMC 接入超越维度的维度网络"项目的**全部工作资料**。
 > 目标读者：接手实现的开发者（人或 AI）。**先读本文件**。

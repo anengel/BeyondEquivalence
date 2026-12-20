@@ -1,5 +1,5 @@
 <#
- 把 Beyond EMC 安装到 Minecraft 的 mods 目录。
+ 把 Beyond Equivalence 安装到 Minecraft 的 mods 目录。
 
  用法（推荐双击 tools\install-to-mods.cmd）：
    pwsh -NoProfile -ExecutionPolicy Bypass -File tools\install-to-mods.ps1
@@ -9,7 +9,7 @@
    pwsh ... -File tools\install-to-mods.ps1 -ListOnly   # 只列出候选 mods 目录，不改任何文件
 
  它会做三件事：
-   1. 找到 build\libs 下与目标前置匹配的 beyondemc jar
+   1. 找到 build\libs 下与目标前置匹配的 Beyond Equivalence JAR
    2. 找到 libs\ 下的对应前置模组
    3. 把选中的 jar 一起复制进目标 mods 目录
 
@@ -77,7 +77,7 @@ $libsOut = Join-Path $repo 'build\libs'
 $bdVersion = if ($Modern) { '0.9.0' } else { '0.7.30' }
 $artifact = $null
 if (Test-Path -LiteralPath $libsOut) {
-    $artifact = Get-ChildItem -LiteralPath $libsOut -Filter "beyondemc-*-bd$bdVersion-*.jar" -File -ErrorAction SilentlyContinue |
+    $artifact = Get-ChildItem -LiteralPath $libsOut -Filter "beyondequivalence-*-bd$bdVersion-*.jar" -File -ErrorAction SilentlyContinue |
                 Where-Object { $_.Name -notmatch 'sources|javadoc' } |
                 Sort-Object LastWriteTime -Descending |
                 Select-Object -First 1
@@ -311,15 +311,7 @@ foreach ($f in $srcs) {
         }
     }
 }
-# 兜底：modId 读不出来（jar 损坏等）时，仍按文件名规则清掉旧的本模组 jar。
-# 这里要排掉"与待写入文件同名"的那些 —— 它们会被 Copy -Force 直接覆盖，
-# 报成"移除旧版本"会让用户以为动了一个本来不该动的文件。
-$destNames = @($srcs | ForEach-Object { $_.Name })
-foreach ($s in (Get-ChildItem -LiteralPath $target -Filter 'beyondemc-*.jar' -File -ErrorAction SilentlyContinue)) {
-    if ($destNames -contains $s.Name) { continue }
-    if ($toRemove | Where-Object { $_.Name -eq $s.Name }) { continue }
-    $toRemove += [pscustomobject]@{ Name = $s.Name; Path = $s.FullName; Why = '旧版本（文件名规则兜底）' }
-}
+# 新旧名称共用同一个 modId。无法确认身份的文件可能属于其他同名项目，保留原件。
 
 Info ""
 Info "=============================================="
@@ -393,5 +385,5 @@ if ($dupes.Count -gt 0) {
 Info ""
 Info "首次启动后："
 Info "  - config\beyondemc-server.toml 会自动生成"
-Info "  - 在 Mods 列表里应能看到 Beyond EMC"
+Info "  - 在 Mods 列表里应能看到 Beyond Equivalence"
 Info "  - 游戏内运行 /beyondemc selftest 可确认一切正常"

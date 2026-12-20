@@ -69,12 +69,12 @@ public final class CannonDump {
         try {
             cannonClass = Class.forName(CANNON_CLASS);
         } catch (Throwable t) {
-            source.sendFailure(Component.literal("[BeyondEMC] 场上没有 Create（找不到 "
+            source.sendFailure(Component.literal("[Beyond Equivalence] 场上没有 Create（找不到 "
                     + CANNON_CLASS + "），无法复现蓝图大炮的判定链"));
             return 0;
         }
 
-        source.sendSuccess(() -> Component.literal("[BeyondEMC] 环境：EMC 表就绪="
+        source.sendSuccess(() -> Component.literal("[Beyond Equivalence] 环境：EMC 表就绪="
                 + EmcAvailability.isReady() + "，remap 次数=" + EmcAvailability.remapCount()
                 + (EmcAvailability.isReady() ? "" : "   ← 未就绪：先执行 /reload，否则一切判据都判 0")), false);
 
@@ -85,18 +85,18 @@ public final class CannonDump {
             }
             BlockEntity be = level.getBlockEntity(pos);
             if (be == null) {
-                source.sendSuccess(() -> Component.literal("[BeyondEMC] " + level.dimension()
+                source.sendSuccess(() -> Component.literal("[Beyond Equivalence] " + level.dimension()
                         + " 的 " + pos.toShortString() + " 没有方块实体"), false);
                 continue;
             }
             if (!cannonClass.isInstance(be)) {
-                source.sendFailure(Component.literal("[BeyondEMC] " + level.dimension() + " 的 "
+                source.sendFailure(Component.literal("[Beyond Equivalence] " + level.dimension() + " 的 "
                         + pos.toShortString() + " 是 " + be.getClass().getName() + "，不是蓝图大炮"));
                 return 0;
             }
             return dumpCannon(source, level, pos, be, cannonClass);
         }
-        source.sendFailure(Component.literal("[BeyondEMC] 任何已加载维度里 " + pos.toShortString()
+        source.sendFailure(Component.literal("[Beyond Equivalence] 任何已加载维度里 " + pos.toShortString()
                 + " 都没有加载的区块（先用 /forceload add 或等玩家靠近）"));
         return 0;
     }
@@ -114,7 +114,7 @@ public final class CannonDump {
             Object statusMsg = cannonClass.getField("statusMsg").get(cannon);
             int placed = cannonClass.getField("blocksPlaced").getInt(cannon);
             int toPlace = cannonClass.getField("blocksToPlace").getInt(cannon);
-            source.sendSuccess(() -> Component.literal("[BeyondEMC] 大炮 " + pos.toShortString()
+            source.sendSuccess(() -> Component.literal("[Beyond Equivalence] 大炮 " + pos.toShortString()
                     + "：state=" + state + "，status=" + statusMsg
                     + "，已放 " + placed + "/" + toPlace
                     + "，蓝图加载=" + printerLoaded + (printerErrored ? "（且报错）" : "")), false);
@@ -125,7 +125,7 @@ public final class CannonDump {
 
             Object checklist = cannonClass.getField("checklist").get(cannon);
             if (checklist == null) {
-                source.sendFailure(Component.literal("[BeyondEMC] 大炮 checklist 为 null"));
+                source.sendFailure(Component.literal("[Beyond Equivalence] 大炮 checklist 为 null"));
                 return 0;
             }
             Class<?> mcClass = Class.forName(CHECKLIST_CLASS);
@@ -138,7 +138,7 @@ public final class CannonDump {
             Object2IntMap<Item> gathered = (Object2IntMap<Item>) mcClass.getField("gathered").get(checklist);
             Method getRequiredAmount = mcClass.getMethod("getRequiredAmount", Item.class);
 
-            source.sendSuccess(() -> Component.literal("[BeyondEMC] updateChecklist 已执行：required="
+            source.sendSuccess(() -> Component.literal("[Beyond Equivalence] updateChecklist 已执行：required="
                     + required.size() + " 种，damageRequired=" + damageRequired.size()
                     + " 种，gathered=" + gathered.size() + " 种"
                     + (blocksNotLoaded ? "，⚠ 有区块未加载（缺失模组的方块会被记进来）" : "")), false);
@@ -165,13 +165,13 @@ public final class CannonDump {
                     missing.add(name + " 还缺 " + (need - have) + "（gathered=" + have + " / required=" + need + "）");
                 }
             }
-            source.sendSuccess(() -> Component.literal("[BeyondEMC] 清单·满足条件（" + satisfied.size() + " 种）："
+            source.sendSuccess(() -> Component.literal("[Beyond Equivalence] 清单·满足条件（" + satisfied.size() + " 种）："
                     + String.join("，", satisfied)), false);
             for (String line : missing) {
-                source.sendSuccess(() -> Component.literal("[BeyondEMC] 清单·还缺：" + line), false);
+                source.sendSuccess(() -> Component.literal("[Beyond Equivalence] 清单·还缺：" + line), false);
             }
         } catch (Throwable t) {
-            source.sendFailure(Component.literal("[BeyondEMC] 反射读取大炮失败：" + t));
+            source.sendFailure(Component.literal("[Beyond Equivalence] 反射读取大炮失败：" + t));
             return 0;
         }
 
@@ -201,16 +201,16 @@ public final class CannonDump {
             try {
                 DimensionsNet net = neted.getNet();
                 if (net != null) {
-                    source.sendSuccess(() -> Component.literal("[BeyondEMC] 蓝图接口 " + pos.toShortString()
+                    source.sendSuccess(() -> Component.literal("[Beyond Equivalence] 蓝图接口 " + pos.toShortString()
                             + "（大炮在 " + fromCannon.getName() + " 向）：网络 " + net.getId()
                             + "，EMC=" + NetEmcAccessor.getEmc(net)
                             + "，已学习 " + NetKnowledgeStore.snapshot(net).size() + " 种"), false);
                 } else {
-                    source.sendSuccess(() -> Component.literal("[BeyondEMC] 蓝图接口 " + pos.toShortString()
+                    source.sendSuccess(() -> Component.literal("[Beyond Equivalence] 蓝图接口 " + pos.toShortString()
                             + "：⚠ 未绑定网络（netId=" + neted.getNetId() + "）"), false);
                 }
             } catch (Throwable t) {
-                source.sendSuccess(() -> Component.literal("[BeyondEMC] 蓝图接口 " + pos.toShortString()
+                source.sendSuccess(() -> Component.literal("[Beyond Equivalence] 蓝图接口 " + pos.toShortString()
                         + "：读网络失败 " + t), false);
             }
         }
@@ -218,7 +218,7 @@ public final class CannonDump {
         // 槽位快照（反射读 stacksSnapshot，读不到就靠 getStackInSlot 的返回物推断）
         List<ItemStack> snapshot = readSnapshot(handler);
         int slots = handler.getSlots();
-        source.sendSuccess(() -> Component.literal("[BeyondEMC] 槽位数=" + slots
+        source.sendSuccess(() -> Component.literal("[Beyond Equivalence] 槽位数=" + slots
                 + (snapshot == null ? "（快照读不到，槽内物品以判据输出为准）"
                 : "，快照物品=" + snapshot.stream().map(s ->
                 String.valueOf(BuiltInRegistries.ITEM.getKey(s.getItem()))).toList())), false);
@@ -230,7 +230,7 @@ public final class CannonDump {
                     : "?";
             ItemStack display = handler.getStackInSlot(i);          // 判据 A：显示（累加进 gathered 的数量来源）
             ItemStack gate = handler.extractItem(i, 1, true);      // 判据 B：模拟抽取（Create 的门槛）
-            source.sendSuccess(() -> Component.literal("[BeyondEMC] 槽 " + i + " [" + snapName + "]："
+            source.sendSuccess(() -> Component.literal("[Beyond Equivalence] 槽 " + i + " [" + snapName + "]："
                     + "getStackInSlot=" + (display.isEmpty() ? "空"
                     : BuiltInRegistries.ITEM.getKey(display.getItem()) + "×" + display.getCount())
                     + "；extractItem(1,true)=" + (gate.isEmpty() ? "空（→Create 判定无库存）"

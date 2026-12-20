@@ -1,6 +1,6 @@
 <!--
  这份文件是给 GitHub Release 用的「粘贴版」说明（0.3.1）。
- 用法：在 https://github.com/anengel/beyondemc/releases/new 里，
+ 用法：在 https://github.com/anengel/BeyondEquivalence/releases/new 里，
        选 tag v0.3.1，把本文件从第一行正文开始的内容整段粘进描述框。
 
  说明：0.3.0 是内部里程碑（只在本地打过 tag，未公开），0.3.1 是**第一个公开的 0.3.x 构建**。

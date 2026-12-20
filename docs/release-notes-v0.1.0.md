@@ -1,6 +1,6 @@
 <!--
  这份文件是给 GitHub Release 用的「粘贴版」说明。
- 用法：在 https://github.com/anengel/beyondemc/releases/new 里，
+ 用法：在 https://github.com/anengel/BeyondEquivalence/releases/new 里，
        把本文件从第一行正文开始的内容整段粘进描述框即可。
 -->
 

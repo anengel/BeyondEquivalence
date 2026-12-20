@@ -44,7 +44,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Beyond EMC 主类。
+ * Beyond Equivalence 主类。
  *
  * <p>本模组是 Beyond Dimensions（超越维度）与 ProjectE（等价交换）的附属模组，
  * 把 EMC 作为一种资源接进维度网络。
@@ -60,7 +60,7 @@ public class BeyondEmc {
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public BeyondEmc(IEventBus modEventBus, ModContainer modContainer) {
-        LOGGER.info("[BeyondEMC] 开始初始化");
+        LOGGER.info("[Beyond Equivalence] 开始初始化");
 
         // 配置
         modContainer.registerConfig(ModConfig.Type.SERVER, BeyondEmcConfig.SPEC);
@@ -102,7 +102,7 @@ public class BeyondEmc {
         // 诊断：启动后自动跑自检并写进日志，便于无头验证
         NeoForge.EVENT_BUS.addListener(this::onServerStarted);
 
-        LOGGER.info("[BeyondEMC] 初始化完成。");
+        LOGGER.info("[Beyond Equivalence] 初始化完成。");
     }
 
     private void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
@@ -192,50 +192,50 @@ public class BeyondEmc {
         // 唯一想看的那行恰恰因此不可见。这里保证自检零全局副作用（详见 observedSnapshot 的说明）。
         Set<DimensionsNet> observedBefore = ItemMaterializer.observedSnapshot();
         try {
-            LOGGER.info("[BeyondEMC] ===== 自检开始 =====");
-            LOGGER.info("[BeyondEMC] EMC 表就绪={}，remap 次数={}",
+            LOGGER.info("[Beyond Equivalence] ===== 自检开始 =====");
+            LOGGER.info("[Beyond Equivalence] EMC 表就绪={}，remap 次数={}",
                     EmcAvailability.isReady(), EmcAvailability.remapCount());
-            LOGGER.info("[BeyondEMC] ---- 存储层（阶段 2）----");
+            LOGGER.info("[Beyond Equivalence] ---- 存储层（阶段 2）----");
             for (String line : EmcStorageSelfTest.run(event.getServer().registryAccess())) {
-                LOGGER.info("[BeyondEMC] {}", line);
+                LOGGER.info("[Beyond Equivalence] {}", line);
             }
-            LOGGER.info("[BeyondEMC] ---- 折算与学习集（阶段 3）----");
+            LOGGER.info("[Beyond Equivalence] ---- 折算与学习集（阶段 3）----");
             for (String line : Phase3SelfTest.run(event.getServer().registryAccess())) {
-                LOGGER.info("[BeyondEMC] {}", line);
+                LOGGER.info("[Beyond Equivalence] {}", line);
             }
-            LOGGER.info("[BeyondEMC] ---- 兑换服务（阶段 4）----");
+            LOGGER.info("[Beyond Equivalence] ---- 兑换服务（阶段 4）----");
             for (String line : Phase4SelfTest.run()) {
-                LOGGER.info("[BeyondEMC] {}", line);
+                LOGGER.info("[Beyond Equivalence] {}", line);
             }
-            LOGGER.info("[BeyondEMC] ---- 物化：物品真实存在于网络中（0.3.0）----");
+            LOGGER.info("[Beyond Equivalence] ---- 物化：物品真实存在于网络中（0.3.0）----");
             for (String line : com.zhuyuhang.beyondemc.diag.MaterializeSelfTest.run(event.getServer().registryAccess())) {
-                LOGGER.info("[BeyondEMC] {}", line);
+                LOGGER.info("[Beyond Equivalence] {}", line);
             }
-            LOGGER.info("[BeyondEMC] ---- 策略与配置（阶段 6）----");
+            LOGGER.info("[Beyond Equivalence] ---- 策略与配置（阶段 6）----");
             for (String line : Phase6SelfTest.run()) {
-                LOGGER.info("[BeyondEMC] {}", line);
+                LOGGER.info("[Beyond Equivalence] {}", line);
             }
-            LOGGER.info("[BeyondEMC] ---- Mixin 目标存活性（阶段 7：防 BD 升级后静默失效）----");
+            LOGGER.info("[Beyond Equivalence] ---- Mixin 目标存活性（阶段 7：防 BD 升级后静默失效）----");
             for (String line : MixinTargetCheck.run()) {
-                LOGGER.info("[BeyondEMC] {}", line);
+                LOGGER.info("[Beyond Equivalence] {}", line);
             }
-            LOGGER.info("[BeyondEMC] ---- 网络接口兑换（自动化向）----");
+            LOGGER.info("[Beyond Equivalence] ---- 网络接口兑换（自动化向）----");
             for (String line : InterfaceWithdrawSelfTest.run()) {
-                LOGGER.info("[BeyondEMC] {}", line);
+                LOGGER.info("[Beyond Equivalence] {}", line);
             }
-            LOGGER.info("[BeyondEMC] ---- 兑换物品吸附到鼠标（0.2.0）----");
+            LOGGER.info("[Beyond Equivalence] ---- 兑换物品吸附到鼠标（0.2.0）----");
             for (String line : CursorPickupSelfTest.run()) {
-                LOGGER.info("[BeyondEMC] {}", line);
+                LOGGER.info("[Beyond Equivalence] {}", line);
             }
-            LOGGER.info("[BeyondEMC] ---- JEI 配方填充可用量（0.2.0，不依赖 JEI 存在）----");
+            LOGGER.info("[Beyond Equivalence] ---- JEI 配方填充可用量（0.2.0，不依赖 JEI 存在）----");
             for (String line : JeiFillSelfTest.run()) {
-                LOGGER.info("[BeyondEMC] {}", line);
+                LOGGER.info("[Beyond Equivalence] {}", line);
             }
-            LOGGER.info("[BeyondEMC] ---- 第三方暴露：Create 蓝图接口 / 通用物品能力桥（0.3.2）----");
+            LOGGER.info("[Beyond Equivalence] ---- 第三方暴露：Create 蓝图接口 / 通用物品能力桥（0.3.2）----");
             for (String line : com.zhuyuhang.beyondemc.diag.CreatePathwaySelfTest.run()) {
-                LOGGER.info("[BeyondEMC] {}", line);
+                LOGGER.info("[Beyond Equivalence] {}", line);
             }
-            LOGGER.info("[BeyondEMC] ===== 自检结束 =====");
+            LOGGER.info("[Beyond Equivalence] ===== 自检结束 =====");
         } finally {
             // 只移除自检期间新登记的临时网络；快照之前就存在的（真实网络）一律保留。
             ItemMaterializer.restoreObserved(observedBefore);

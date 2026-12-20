@@ -2,6 +2,11 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的结构。
 
+## [0.8.1] - 2026-12-20
+
+- Beyond EMC 更名为 **Beyond Equivalence（超越等价）**。游戏内名称、命令反馈、日志和 JAR 文件名同步更新。
+- 保留 `beyondemc` 模组 ID、注册名、配置路径、命令与网络协议。升级时用 `beyondequivalence-*.jar` 替换旧包。
+
 ## [0.8.0] - 2026-12-20
 
 - 新增维度物流管、维度扳手与原版材料配方，支持四类资源、环路、分色、红石、筛选、库存上下限和批量设置。

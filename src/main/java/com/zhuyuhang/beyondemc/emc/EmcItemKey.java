@@ -292,11 +292,11 @@ public class EmcItemKey extends LongStackKey<EmcItemType> {
             var ops = levelRegistryAccess.createSerializationContext(NbtOps.INSTANCE);
             return CODEC.encodeStart(ops, this)
                     .resultOrPartial(err -> BeyondEmc.LOGGER.warn(
-                            "[BeyondEMC] EmcItemKey 序列化失败: {}", err))
+                            "[Beyond Equivalence] EmcItemKey 序列化失败: {}", err))
                     .map(nbt -> nbt instanceof CompoundTag ct ? ct : new CompoundTag())
                     .orElseGet(CompoundTag::new);
         } catch (Throwable t) {
-            BeyondEmc.LOGGER.error("[BeyondEMC] EmcItemKey 序列化异常", t);
+            BeyondEmc.LOGGER.error("[Beyond Equivalence] EmcItemKey 序列化异常", t);
             return new CompoundTag();
         }
     }
@@ -318,10 +318,10 @@ public class EmcItemKey extends LongStackKey<EmcItemType> {
             var ops = levelRegistryAccess.createSerializationContext(NbtOps.INSTANCE);
             return CODEC.parse(ops, nbt)
                     .resultOrPartial(err -> BeyondEmc.LOGGER.warn(
-                            "[BeyondEMC] EmcItemKey 反序列化失败: {} | keys={}", err, nbt.getAllKeys()))
+                            "[Beyond Equivalence] EmcItemKey 反序列化失败: {} | keys={}", err, nbt.getAllKeys()))
                     .orElse(null);
         } catch (Throwable t) {
-            BeyondEmc.LOGGER.error("[BeyondEMC] EmcItemKey 反序列化异常 | keys={}", nbt.getAllKeys(), t);
+            BeyondEmc.LOGGER.error("[Beyond Equivalence] EmcItemKey 反序列化异常 | keys={}", nbt.getAllKeys(), t);
             return null;
         }
     }

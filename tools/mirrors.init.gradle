@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------------------
-// BeyondEMC —— 仓库镜像前置脚本（本机网络受限时使用，不修改项目自身配置）
+// Beyond Equivalence —— 仓库镜像前置脚本（本机网络受限时使用，不修改项目自身配置）
 //
 // 用法：
 //   tools\gradlew-here.cmd --init-script tools\mirrors.init.gradle compileJava

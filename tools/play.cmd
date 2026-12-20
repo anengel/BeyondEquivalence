@@ -1,6 +1,6 @@
 @echo off
 REM ============================================================
-REM  BeyondEMC launcher - DOUBLE-CLICK THIS FILE TO PLAY
+REM  Beyond Equivalence launcher - DOUBLE-CLICK THIS FILE TO PLAY
 REM
 REM  Default: starts the Minecraft client (gradlew runClient).
 REM  Optional: drag nothing, just double-click.
@@ -68,7 +68,7 @@ goto :scanargs
 :scanned
 
 if not exist "%JAVA_HOME%\bin\javac.exe" (
-    echo [BeyondEMC] ERROR: no JDK found at "%JAVA_HOME%"
+    echo [Beyond Equivalence] ERROR: no JDK found at "%JAVA_HOME%"
     echo             Edit JAVA_HOME in tools\play.cmd
     echo.
     pause
@@ -76,7 +76,7 @@ if not exist "%JAVA_HOME%\bin\javac.exe" (
 )
 
 echo ============================================================
-echo   BeyondEMC launcher
+echo   Beyond Equivalence launcher
 echo ============================================================
 echo   JAVA_HOME        = %JAVA_HOME%
 echo   GRADLE_USER_HOME = %GRADLE_USER_HOME%

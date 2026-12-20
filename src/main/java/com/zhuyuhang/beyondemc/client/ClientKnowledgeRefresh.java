@@ -51,7 +51,7 @@ public final class ClientKnowledgeRefresh {
             if (ClientKnowledgeCache.consumeFullReset()) menu.markForceAllUpdateClientView();
             menu.updateViewerStorage(false);
             if (++refreshCount <= 5) {
-                BeyondEmc.LOGGER.info("[BeyondEMC] 知识同步到达，已触发界面重建（第 {} 次）", refreshCount);
+                BeyondEmc.LOGGER.info("[Beyond Equivalence] 知识同步到达，已触发界面重建（第 {} 次）", refreshCount);
             }
         }
     }

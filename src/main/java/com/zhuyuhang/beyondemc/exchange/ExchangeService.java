@@ -88,7 +88,7 @@ public final class ExchangeService {
             // 购买价（与存入用的回收价相对）
             unitPrice = IEMCProxy.INSTANCE.getValue(info);
         } catch (Throwable t) {
-            BeyondEmc.LOGGER.warn("[BeyondEMC] 兑换时查询购买价失败: {}", info, t);
+            BeyondEmc.LOGGER.warn("[Beyond Equivalence] 兑换时查询购买价失败: {}", info, t);
             return Validation.reject("查询该物品的 EMC 价值失败");
         }
         if (unitPrice <= 0L) {
@@ -390,7 +390,7 @@ public final class ExchangeService {
             player.drop(template.copyWithCount(n), false);
             left -= n;
         }
-        BeyondEmc.LOGGER.warn("[BeyondEMC] 背包放不下 {} 个，已掉落在脚下（预检与实际不一致，不应发生）", remaining);
+        BeyondEmc.LOGGER.warn("[Beyond Equivalence] 背包放不下 {} 个，已掉落在脚下（预检与实际不一致，不应发生）", remaining);
         return placed + remaining;
     }
 }

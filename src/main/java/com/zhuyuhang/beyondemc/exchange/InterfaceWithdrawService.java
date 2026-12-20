@@ -125,7 +125,7 @@ public final class InterfaceWithdrawService {
                 }
                 itemKey = new ItemStackKey(raw);
             } catch (Throwable t) {
-                BeyondEmc.LOGGER.error("[BeyondEMC] 物化条目身份归一失败，已拒绝此次抽取", t);
+                BeyondEmc.LOGGER.error("[Beyond Equivalence] 物化条目身份归一失败，已拒绝此次抽取", t);
                 return cancel(tryExtract);
             }
         } else {
@@ -236,7 +236,7 @@ public final class InterfaceWithdrawService {
                 // 没全铸进去 → 按未交付部分原价退回，绝不多扣
                 NetEmcAccessor.addEmc(net,
                         NetEmcAccessor.saturatingMultiply(unitPrice, want - minted));
-                BeyondEmc.LOGGER.warn("[BeyondEMC] 接口兑换只铸造了 {}/{}，已退回多扣的 EMC",
+                BeyondEmc.LOGGER.warn("[Beyond Equivalence] 接口兑换只铸造了 {}/{}，已退回多扣的 EMC",
                         minted, want);
             }
             if (minted <= 0L) {
@@ -246,7 +246,7 @@ public final class InterfaceWithdrawService {
             NetworkData.of(net).record(net,com.zhuyuhang.beyondemc.network.Device.current().title,NetworkData.id(info),-unitPrice*minted);
             long seq = ++logCount;
             if (seq <= LOG_FIRST_N) {
-                BeyondEmc.LOGGER.info("[BeyondEMC] 接口兑换：{} ×{} → 扣除 {} EMC（单价 {}，网络 {}{}）",
+                BeyondEmc.LOGGER.info("[Beyond Equivalence] 接口兑换：{} ×{} → 扣除 {} EMC（单价 {}，网络 {}{}）",
                         info, minted, NetEmcAccessor.saturatingMultiply(unitPrice, minted),
                         unitPrice, net.getId(), materialized ? "，来源=物化条目" : "");
             }
@@ -259,7 +259,7 @@ public final class InterfaceWithdrawService {
             return new Decision(
                     new KeyAmount(canonicalKey, minted), false);
         } catch (Throwable t) {
-            BeyondEmc.LOGGER.error("[BeyondEMC] 接口兑换铸造阶段出错", t);
+            BeyondEmc.LOGGER.error("[Beyond Equivalence] 接口兑换铸造阶段出错", t);
             return cancel(tryExtract);
         } finally {
             MintingGuard.exit();
@@ -322,7 +322,7 @@ public final class InterfaceWithdrawService {
     private static void logThrottled(String format, Object... args) {
         long seq = ++logCount;
         if (seq <= LOG_FIRST_N) {
-            BeyondEmc.LOGGER.info("[BeyondEMC] " + format, args);
+            BeyondEmc.LOGGER.info("[Beyond Equivalence] " + format, args);
         }
     }
 }

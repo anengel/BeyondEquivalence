@@ -35,5 +35,5 @@ if (-not (Test-Path (Join-Path $jdk 'bin\javac.exe'))) {
 $env:JAVA_HOME = $jdk
 $env:Path = "$jdk\bin;$env:Path"
 
-Write-Host "[BeyondEMC] JAVA_HOME = $env:JAVA_HOME" -ForegroundColor Green
+Write-Host "[Beyond Equivalence] JAVA_HOME = $env:JAVA_HOME" -ForegroundColor Green
 & "$jdk\bin\java.exe" -version 2>&1 | ForEach-Object { Write-Host "  $_" }

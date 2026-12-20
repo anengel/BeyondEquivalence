@@ -125,7 +125,7 @@ public final class NetKnowledgeStore {
         }
         dst.setDirty();
         com.zhuyuhang.beyondemc.materialize.ItemMaterializer.invalidate(dst);
-        BeyondEmc.LOGGER.info("[BeyondEMC] 网络合并：并入 {} 项已学习物品", from.size());
+        BeyondEmc.LOGGER.info("[Beyond Equivalence] 网络合并：并入 {} 项已学习物品", from.size());
     }
 
     // ------------------------------------------------------------------
@@ -151,7 +151,7 @@ public final class NetKnowledgeStore {
         }
         tag.put(NBT_KEY, list);
         if (failed > 0) {
-            BeyondEmc.LOGGER.warn("[BeyondEMC] 有 {} 项已学习物品无法序列化，已被跳过", failed);
+            BeyondEmc.LOGGER.warn("[Beyond Equivalence] 有 {} 项已学习物品无法序列化，已被跳过", failed);
         }
     }
 
@@ -176,7 +176,7 @@ public final class NetKnowledgeStore {
             STORE.put(net, set);
             com.zhuyuhang.beyondemc.materialize.ItemMaterializer.invalidate(net);
         }
-        BeyondEmc.LOGGER.info("[BeyondEMC] 读回网络 {} 的已学习物品 {} 项{}",
+        BeyondEmc.LOGGER.info("[Beyond Equivalence] 读回网络 {} 的已学习物品 {} 项{}",
                 net.getId(), set.size(), failed > 0 ? "（跳过 " + failed + " 项无法解析的）" : "");
     }
 }

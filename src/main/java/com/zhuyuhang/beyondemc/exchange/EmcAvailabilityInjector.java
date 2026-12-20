@@ -120,9 +120,9 @@ public final class EmcAvailabilityInjector {
                     "JEI 可用池注入：追加 %d 条可兑换物品（余额 %d，已学习 %d 项，原列表 %d 条 → %d 条）",
                     added, emc, entry.learned().size(), storage.size(), out.size());
             if (seq <= LOG_FIRST_N) {
-                BeyondEmc.LOGGER.info("[BeyondEMC] {}", summary);
+                BeyondEmc.LOGGER.info("[Beyond Equivalence] {}", summary);
             } else {
-                BeyondEmc.LOGGER.debug("[BeyondEMC] {}", summary);
+                BeyondEmc.LOGGER.debug("[Beyond Equivalence] {}", summary);
             }
         }
         return out;
@@ -162,7 +162,7 @@ public final class EmcAvailabilityInjector {
     public static void noteMixinInvoked() {
         long n = ++invokedCount;
         if (!quiet && n <= LOG_FIRST_N) {
-            BeyondEmc.LOGGER.info("[BeyondEMC] JEI 转移钩子被调用（第 {} 次）：Mixin 已生效", n);
+            BeyondEmc.LOGGER.info("[Beyond Equivalence] JEI 转移钩子被调用（第 {} 次）：Mixin 已生效", n);
         }
     }
 

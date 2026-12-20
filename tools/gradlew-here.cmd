@@ -1,6 +1,6 @@
 @echo off
 REM ============================================================
-REM  BeyondEMC - local Gradle wrapper for this machine
+REM  Beyond Equivalence - local Gradle wrapper for this machine
 REM
 REM  Usage (from anywhere):
 REM      tools\gradlew-here.cmd build
@@ -32,15 +32,15 @@ REM waiting on a dependency HTTP request rather than compiling.
 set "GRADLE_USER_HOME=%~dp0..\.gradle-home"
 
 if not exist "%JAVA_HOME%\bin\javac.exe" (
-    echo [BeyondEMC] ERROR: no JDK found at "%JAVA_HOME%"
+    echo [Beyond Equivalence] ERROR: no JDK found at "%JAVA_HOME%"
     echo             Edit JAVA_HOME in tools\gradlew-here.cmd
     exit /b 1
 )
 
 cd /d "%~dp0.."
 
-echo [BeyondEMC] JAVA_HOME = %JAVA_HOME%
-echo [BeyondEMC] running: gradlew.bat %*
+echo [Beyond Equivalence] JAVA_HOME = %JAVA_HOME%
+echo [Beyond Equivalence] running: gradlew.bat %*
 echo.
 
 call gradlew.bat %*

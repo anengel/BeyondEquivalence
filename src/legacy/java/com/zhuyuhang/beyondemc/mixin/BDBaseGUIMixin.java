@@ -113,7 +113,7 @@ public abstract class BDBaseGUIMixin {
         ClientKnowledgeCache.Entry entry = ClientKnowledgeCache.get();
         if (entry == null) {
             // 还没收到同步包（理论上不会：打开界面时就发了）—— 宁可不动作，也不要发一个假 netId
-            BeyondEmc.LOGGER.warn("[BeyondEMC] 点击了物化/虚拟条目但客户端没有网络同步数据，已忽略");
+            BeyondEmc.LOGGER.warn("[Beyond Equivalence] 点击了物化/虚拟条目但客户端没有网络同步数据，已忽略");
             ci.cancel();
             return;
         }
@@ -146,7 +146,7 @@ public abstract class BDBaseGUIMixin {
         PacketDistributor.sendToServer(new ExchangeRequestPacket(entry.netId(), template, count, intent));
 
         if (++clickCount <= 8) {
-            BeyondEmc.LOGGER.info("[BeyondEMC] 拦截{}点击：{} ×{}，意图={}（网络 {}）",
+            BeyondEmc.LOGGER.info("[Beyond Equivalence] 拦截{}点击：{} ×{}，意图={}（网络 {}）",
                     clicked.key() instanceof EmcItemKey ? "物化条目" : "虚拟条目",
                     template.getItem(), count, intent, entry.netId());
         }

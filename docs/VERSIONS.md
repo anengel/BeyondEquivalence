@@ -8,11 +8,12 @@
 
 | 项 | 值 |
 |---|---|
-| 模组名 | Beyond EMC |
+| 模组名 | Beyond Equivalence |
+| 构建名称 | `beyondequivalence` |
 | mod id | `beyondemc` |
 | 包名 | `com.zhuyuhang.beyondemc` |
-| 版本 | `0.3.2`（**当前发布**，tag `v0.3.2` → 发布准备提交；上一个发布 `0.3.1`，tag `v0.3.1` → `2e5b8e3`） |
-| 作者 | ZhuYuhang |
+| 版本 | `0.8.1` |
+| 作者 | Anengel |
 | 许可证 | MIT（与两个前置模组一致；`LICENSE` 已放入工程根，构建时打进 jar 的 `META-INF`） |
 | Minecraft | `1.21.1` |
 | NeoForge（编译基线） | `21.1.249`（与使用者实机一致；**不是** `21.1.234` —— JEI `19.44.0.401` 要求 `>= 21.1.238`，用 21.1.234 会让 dev 端 run 崩在模组加载阶段） |

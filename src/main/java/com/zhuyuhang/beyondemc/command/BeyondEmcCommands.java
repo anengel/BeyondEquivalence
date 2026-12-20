@@ -93,7 +93,7 @@ public final class BeyondEmcCommands {
             source.sendSuccess(msg("OK   资源类型已注册：" + EmcStackKey.ID), false);
             ok++;
         } else {
-            source.sendFailure(Component.literal("[BeyondEMC] FAIL 资源类型未注册：" + EmcStackKey.ID));
+            source.sendFailure(Component.literal("[Beyond Equivalence] FAIL 资源类型未注册：" + EmcStackKey.ID));
         }
 
         try {
@@ -105,7 +105,7 @@ public final class BeyondEmcCommands {
                     + (ready ? "" : "（尚无人登录或未执行 /reload —— 此时折算全部按原样入库，属预期）")), false);
             ok++;
         } catch (Throwable t) {
-            source.sendFailure(Component.literal("[BeyondEMC] FAIL 等价交换：" + t));
+            source.sendFailure(Component.literal("[Beyond Equivalence] FAIL 等价交换：" + t));
         }
 
         try {
@@ -126,7 +126,7 @@ public final class BeyondEmcCommands {
                 ok++;
             }
         } catch (Throwable t) {
-            source.sendFailure(Component.literal("[BeyondEMC] FAIL 超越维度：" + t));
+            source.sendFailure(Component.literal("[Beyond Equivalence] FAIL 超越维度：" + t));
         }
 
         source.sendSuccess(msg("折算统计：累计物品 " + EmcDepositHandler.convertedItemCount()
@@ -158,7 +158,7 @@ public final class BeyondEmcCommands {
         for (String line : lines) {
             if (line.startsWith("FAIL")) {
                 anyFailure = true;
-                source.sendFailure(Component.literal("[BeyondEMC] " + line));
+                source.sendFailure(Component.literal("[Beyond Equivalence] " + line));
             } else {
                 source.sendSuccess(msg(line), false);
             }
@@ -342,7 +342,7 @@ public final class BeyondEmcCommands {
         // ① 归一化身份
         var resolved = com.zhuyuhang.beyondemc.exchange.CanonicalExchange.resolve(template);
         if (resolved == null) {
-            source.sendFailure(Component.literal("[BeyondEMC] 结论：身份归一化失败 —— "
+            source.sendFailure(Component.literal("[Beyond Equivalence] 结论：身份归一化失败 —— "
                     + "ProjectE 得不到稳定身份，一律不可取用（防刷物品）"));
             return 0;
         }
@@ -400,7 +400,7 @@ public final class BeyondEmcCommands {
         source.sendSuccess(msg("⑦ 自动化保底=" + reserve + "；按请求 64 件估算，实物 "
                 + available + " 件，可用 EMC 补充 " + extra + " 件"), false);
         if (available + extra > 0L) return 1;
-        source.sendFailure(Component.literal("[BeyondEMC] 当前无可取实物或可兑换数量，请检查开关、学习、价格、保底和转换规则"));
+        source.sendFailure(Component.literal("[Beyond Equivalence] 当前无可取实物或可兑换数量，请检查开关、学习、价格、保底和转换规则"));
         return 0;
     }
 
@@ -436,12 +436,12 @@ public final class BeyondEmcCommands {
         CommandSourceStack source = ctx.getSource();
         ServerPlayer player = source.getPlayer();
         if (player == null) {
-            source.sendFailure(Component.literal("[BeyondEMC] exchange 需要由玩家执行"));
+            source.sendFailure(Component.literal("[Beyond Equivalence] exchange 需要由玩家执行"));
             return 0;
         }
         DimensionsNet net = DimensionsNet.getPrimaryNetFromPlayer(player);
         if (net == null) {
-            source.sendFailure(Component.literal("[BeyondEMC] 你当前不属于任何维度网络，请先创建/加入一个"));
+            source.sendFailure(Component.literal("[Beyond Equivalence] 你当前不属于任何维度网络，请先创建/加入一个"));
             return 0;
         }
 
@@ -453,25 +453,25 @@ public final class BeyondEmcCommands {
             source.sendSuccess(msg(result.message()), false);
             return 1;
         }
-        source.sendFailure(Component.literal("[BeyondEMC] " + result.message()));
+        source.sendFailure(Component.literal("[Beyond Equivalence] " + result.message()));
         return 0;
     }
 
     private static DimensionsNet requireNet(CommandSourceStack source) {
         ServerPlayer player = source.getPlayer();
         if (player == null) {
-            source.sendFailure(Component.literal("[BeyondEMC] 该子命令需要由玩家执行（控制台请改用 selftest）"));
+            source.sendFailure(Component.literal("[Beyond Equivalence] 该子命令需要由玩家执行（控制台请改用 selftest）"));
             return null;
         }
         DimensionsNet net = DimensionsNet.getPrimaryNetFromPlayer(player);
         if (net == null) {
-            source.sendFailure(Component.literal("[BeyondEMC] 你当前不属于任何维度网络，请先创建/加入一个"));
+            source.sendFailure(Component.literal("[Beyond Equivalence] 你当前不属于任何维度网络，请先创建/加入一个"));
             return null;
         }
         return net;
     }
 
     private static Supplier<Component> msg(String text) {
-        return () -> Component.literal("[BeyondEMC] " + text);
+        return () -> Component.literal("[Beyond Equivalence] " + text);
     }
 }
