@@ -19,7 +19,7 @@ Use **Minecraft 1.21.1**, **Java 21**, **NeoForge** (built against 21.1.249) and
 | [0.9.0](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/10371830) | [bd0.9.0 · 0.8.1](https://github.com/anengel/BeyondEquivalence/releases/download/v0.8.1/beyondequivalence-1.21.1-neoforge-bd0.9.0-0.8.1.jar) | [CompixelUI 0.3.1](https://github.com/Frostbite-time/CompixelUI/releases/tag/v0.3.1) + [Kotlin for Forge](https://www.curseforge.com/minecraft/mc-mods/kotlin-for-forge/files/9641139) |
 | [0.7.30](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/8812500) | [bd0.7.30 · 0.8.1](https://github.com/anengel/BeyondEquivalence/releases/download/v0.8.1/beyondequivalence-1.21.1-neoforge-bd0.7.30-0.8.1.jar) | — |
 
-Install matching files on both client and server. Dependencies are separate downloads. **Upgrading from Beyond EMC?** Back up the world and configuration, stop the game and server, then replace the old `beyondemc-*.jar`. Registry names, configuration and the internal ID `beyondemc` are unchanged. [Removal precautions](docs/play.en.md#upgrade)
+Install matching files on both client and server. Dependencies are separate downloads. **Upgrading?** Back up the world and configuration, stop the game and server, then replace the previous JAR. Registry names and configuration paths are unchanged. [Removal precautions](docs/play.en.md#upgrade)
 
 ## First three things to try
 

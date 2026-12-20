@@ -19,7 +19,7 @@ Minecraft **1.21.1** · Java **21** · NeoForge（开发环境 **21.1.249**）·
 | [0.9.0](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/10371830) | [bd0.9.0 · 0.8.1](https://github.com/anengel/BeyondEquivalence/releases/download/v0.8.1/beyondequivalence-1.21.1-neoforge-bd0.9.0-0.8.1.jar) | [CompixelUI 0.3.1](https://github.com/Frostbite-time/CompixelUI/releases/tag/v0.3.1) + [Kotlin for Forge](https://www.curseforge.com/minecraft/mc-mods/kotlin-for-forge/files/9641139) |
 | [0.7.30](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/8812500) | [bd0.7.30 · 0.8.1](https://github.com/anengel/BeyondEquivalence/releases/download/v0.8.1/beyondequivalence-1.21.1-neoforge-bd0.7.30-0.8.1.jar) | — |
 
-客户端与服务端使用同一行的组合。前置另装，均选 1.21.1 NeoForge 版。**旧版 Beyond EMC 用户**请先备份存档与配置，关服退出后移出 `beyondemc-*.jar`，再装新包。内部 ID 仍是 `beyondemc`，不用改存档或配置名。[升级、回退与卸载注意事项](docs/play.md#upgrade)
+客户端与服务端使用同一行的组合。前置另装，均选 1.21.1 NeoForge 版。**升级前请备份存档与配置**，关服退出后替换旧包，无需修改存档或配置名。[升级、回退与卸载注意事项](docs/play.md#upgrade)
 
 ## 第一次使用
 
