@@ -21,6 +21,37 @@ public final class CraftJei implements IModPlugin {
     @Override public void registerGuiHandlers(IGuiHandlerRegistration registry) {
         registry.addGuiScreenHandler(CraftScreen.class,s->new Bounds(CraftScreen.class,s.x,s.y,s.w,s.h,s.width,s.height));
         registry.addGhostIngredientHandler(CraftScreen.class,new Ghost());
+        registry.addGuiScreenHandler(StationScreen.class,s->new Bounds(StationScreen.class,s.x,s.y,s.w,s.h,s.width,s.height));
+        registry.addGhostIngredientHandler(StationScreen.class,new StationGhost());
+    }
+    static class StationGhost implements IGhostIngredientHandler<StationScreen> {
+        @Override public <I> List<Target<I>> getTargetsTyped(StationScreen screen,ITypedIngredient<I> value,boolean start){
+            String id=screen.resourceIngredient(value.getIngredient());
+            if(id!=null){
+                var slots=new java.util.ArrayList<Target<I>>();
+                for(int i=0;i<2;i++){
+                    boolean send=i==0;
+                    slots.add(new Target<I>(){
+                        public Rect2i getArea(){return new Rect2i(screen.x+57,screen.y+(send?97:119),screen.w-112,16);}
+                        public void accept(I ignored){screen.setResource(send,id);}
+                    });
+                }
+                return slots;
+            }
+            var sample=value.getItemStack().orElse(null);
+            if(sample==null || sample.isEmpty())return List.of();
+            var cells=screen.targets();
+            var targets=new java.util.ArrayList<Target<I>>();
+            for(int i=0;i<cells.size();i++){
+                int slot=i;
+                targets.add(new Target<I>() {
+                    public Rect2i getArea(){return cells.get(slot);}
+                    public void accept(I ignored){screen.ghost(slot,sample);}
+                });
+            }
+            return targets;
+        }
+        public void onComplete(){}
     }
     static class Ghost implements IGhostIngredientHandler<CraftScreen> {
         @Override public <I> List<Target<I>> getTargetsTyped(CraftScreen s,ITypedIngredient<I> value,boolean start) {

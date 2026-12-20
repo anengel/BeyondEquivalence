@@ -12,6 +12,10 @@
 
 不使用本地 jar 时，Gradle 可从 WinterCogs Maven 解析新版超越维度和 CompixelUI（含运行库依赖），其余见 build.gradle。安装脚本仅读取本地 jar。
 
+## 0.7.1 可选化学品联动
+
+编译优先读取本目录的 `Mekanism-1.21.1-10.7.19.85.jar`。缺失时按超越维度使用的 ModMaven 坐标解析，本次验证使用本地 JAR。游玩时仅化学品通道需要安装 Mekanism，普通构建不内嵌该模组。开发环境加 `-PwithMekanism` 可加载它。
+
 ## 0.5.0 可选存储联动
 
 编译需要 AE2 与 RS 的 API。优先读取本目录的 appliedenergistics2-19.2.17.jar 和 refinedstorage-neoforge-2.0.9.jar，缺失时使用 Gradle 中指定的 Modrinth NeoForge 版本。两者不会打入模组包，游玩时可以不装。运行存储联动测试还要在本目录放入 guideme-21.1.19.jar。测试使用本地 JAR，未测试从空缓存联网构建。

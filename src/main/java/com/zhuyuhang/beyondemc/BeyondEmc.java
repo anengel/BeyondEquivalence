@@ -74,6 +74,7 @@ public class BeyondEmc {
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.OnDatapackSyncEvent event) -> {
             if(event.getPlayer()==null) com.zhuyuhang.beyondemc.craft.Plan.reset();
         });
+        com.zhuyuhang.beyondemc.station.Station.register(modEventBus);
         DimensionHooks.register();
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) -> {
             com.zhuyuhang.beyondemc.craft.Workshop.tick(event.getServer());
@@ -105,7 +106,8 @@ public class BeyondEmc {
     }
 
     private void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("4");
+        var registrar = event.registrar("6");
+        com.zhuyuhang.beyondemc.station.StationPackets.register(registrar);
         com.zhuyuhang.beyondemc.craft.CraftPackets.register(registrar);
         registrar.playToClient(PanelPacket.TYPE, PanelPacket.CODEC, PanelPacket::handle);
         registrar.playToServer(PanelAction.TYPE, PanelAction.CODEC, PanelAction::handle);

@@ -1,5 +1,6 @@
 {
   "types.beyondemc.emc_type.name": "EMC",
   "types.beyondemc.emc_amount": "Stored: %s EMC",
-  "types.beyondemc.emc_hint": "Deposit EMC-valued items to fill this up"
+  "types.beyondemc.emc_hint": "Deposit EMC-valued items to fill this up",
+  "block.beyondemc.station": "Dimensional Logistics Station"
 }

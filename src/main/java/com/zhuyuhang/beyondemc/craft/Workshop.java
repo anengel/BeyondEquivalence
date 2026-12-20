@@ -97,6 +97,20 @@ public final class Workshop {
         return keep;
     }
 
+    public static String stationSupply(DimensionsNet net,UUID owner,ItemStackKey target,int amount,int low) {
+        var w=of(net);
+        for(var job:w.jobs)if(job.auto() && job.target.equals(target))
+            return "已有常备 "+job.low+" → "+job.amount+"，请在合成队列修改";
+        if(amount==0)return "尚未设置常备";
+        if(amount<1 || amount>Plan.LIMIT || low<1 || low>amount)throw new IllegalArgumentException("常备数量或触发线无效");
+        w.order(net,owner,target,amount,low,new CompoundTag(),false);
+        return "已设置常备 "+low+" → "+amount;
+    }
+
+    public static boolean canSupply(net.minecraft.server.level.ServerLevel level,ItemStackKey target) {
+        return !Plan.recipes(level,target).isEmpty();
+    }
+
     void order(DimensionsNet net,UUID who,ItemStackKey target,int n,int low,CompoundTag pins,boolean bag) {
         if(low>0) {
             for(var job:jobs) if(job.auto() && job.target.equals(target)) {

@@ -62,6 +62,18 @@ public final class MixedStorageTest {
     public static void tick(ServerTickEvent.Pre event) {
         if (!EmcAvailability.isReady() || step < 0) return;
         try {
+            if(Boolean.getBoolean("mixed.tps")){
+                if(com.zhuyuhang.beyondemc.station.StationBenchmark.tick(event.getServer(),step++)){
+                    step=-1;log("PASS tps");
+                }
+                return;
+            }
+            if(Boolean.getBoolean("mixed.station")){
+                if(com.zhuyuhang.beyondemc.station.StationTest.run(event.getServer(),step++)){
+                    step=-1;log("PASS station");
+                }
+                return;
+            }
             if(Boolean.getBoolean("mixed.restart")){
                 if(com.zhuyuhang.beyondemc.craft.CraftingTest.restart(event.getServer(),step++)){
                     step=-1;

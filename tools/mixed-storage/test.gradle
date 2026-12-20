@@ -12,6 +12,25 @@ allprojects {
             folder=file('runs/restart-'+variant+'-'+providers.gradleProperty('restartTest').get())
             neoForge.runs.server.systemProperty('mixed.restart','true')
         }
+        if(providers.gradleProperty('stationTest').isPresent()){
+            folder=file('runs/station-'+variant+'-'+providers.gradleProperty('stationTest').get())
+            neoForge.runs.server.systemProperty('mixed.station','true')
+            def mods = System.getenv('BEYONDEMC_LOGISTICS')
+            if (mods) {
+                dependencies.add('implementation', files(file(mods).readLines().findAll { it }))
+                sourceSets.main.java.srcDir('tools/mixed-storage/logistics')
+                neoForge.runs.server.systemProperty('mixed.logistics','true')
+            }
+        }
+        if(providers.gradleProperty('tpsTest').isPresent()){
+            folder=file('runs/tps-'+variant+'-'+providers.gradleProperty('tpsTest').get())
+            neoForge.runs.server.systemProperty('mixed.tps','true')
+            if (providers.gradleProperty('withMekanism').isPresent()){
+                sourceSets.main.java.srcDir('tools/mixed-storage/media')
+                neoForge.runs.server.systemProperty('mixed.media','true')
+            }
+            neoForge.runs.server.systemProperty('mixed.dense', System.getenv('BEYONDEMC_TPS_DENSE') == '1' ? 'true' : 'false')
+        }
         neoForge.runs.server.gameDirectory.set(folder)
         // ProjectE's background UUID lookup can keep a stopped test JVM alive.
         neoForge.runs.server.systemProperty('sun.net.client.defaultConnectTimeout', '5000')

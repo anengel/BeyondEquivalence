@@ -215,16 +215,16 @@ public final class GuideScreen extends Screen {
 
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float tick) {}
 
-    private int deviceHeight() {return Math.min(30,(h-68)/7);}
+    private int deviceHeight() {return Math.min(30,(h-68)/8);}
     private void devices(GuiGraphics g) {
         label(g,"自动兑换 · 关闭后仍可取实物",10,31,WHITE);
         int col=(w-16)/2,step=deviceHeight();
-        for(int i=0;i<14;i++){
+        for(int i=0;i<Device.values().length+2;i++){
             int left=8+i%2*col,top=45+i/2*step;
-            Device d=i<12 ? Device.values()[i] : i==12 ? Device.AE2 : Device.RS;
-            boolean enabled=i<12?data.settings.allows(d):data.settings.displays(d);
+            Device d=i<Device.values().length ? Device.values()[i] : i==Device.values().length ? Device.AE2 : Device.RS;
+            boolean enabled=i<Device.values().length?data.settings.allows(d):data.settings.displays(d);
             g.fill(x+left,y+top,x+left+col-3,y+top+step-3,enabled?0xff185749:0xff2c4154);
-            label(g,d.title+(i<12?"":" 展示优先清单"),left+5,top+(step-10)/2,WHITE);
+            label(g,d.title+(i<Device.values().length?"":" 展示优先清单"),left+5,top+(step-10)/2,WHITE);
             label(g,enabled?"开":"关",left+col-21,top+(step-10)/2,enabled?MINT:MUTED);
         }
         label(g,"展示开关只控制外部库存列表",10,h-17,MUTED);
@@ -271,11 +271,12 @@ public final class GuideScreen extends Screen {
         }
         if(mode==3) {
             int col=(w-16)/2,step=deviceHeight();
-            if(px>=8 && px<8+2*col && py>=45 && py<45+7*step) {
+            if(px>=8 && px<8+2*col && py>=45 && py<45+8*step) {
                 int i=(py-45)/step*2+(px-8)/col;
-                Device d=i<12 ? Device.values()[i] : i==12 ? Device.AE2 : Device.RS;
-                boolean enabled=i<12 ? data.settings.allows(d) : data.settings.displays(d);
-                send(i<12?PanelAction.PERMISSION:PanelAction.DISPLAY,d.name(),enabled?0:1);
+                if(i>=Device.values().length+2)return true;
+                Device d=i<Device.values().length ? Device.values()[i] : i==Device.values().length ? Device.AE2 : Device.RS;
+                boolean enabled=i<Device.values().length ? data.settings.allows(d) : data.settings.displays(d);
+                send(i<Device.values().length?PanelAction.PERMISSION:PanelAction.DISPLAY,d.name(),enabled?0:1);
             }
             return true;
         }

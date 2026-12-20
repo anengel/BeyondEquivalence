@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "pattern": [
+    " I ",
+    "BCB",
+    " P "
+  ],
+  "key": {
+    "I": {
+      "item": "beyonddimensions:net_interface"
+    },
+    "B": {
+      "item": "beyonddimensions:space_time_bar"
+    },
+    "C": {
+      "item": "minecraft:comparator"
+    },
+    "P": {
+      "item": "beyonddimensions:net_pump_block"
+    }
+  },
+  "result": {
+    "id": "beyondemc:station",
+    "count": 1
+  }
+}

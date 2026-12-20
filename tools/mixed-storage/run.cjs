@@ -9,7 +9,12 @@ const n = Number(process.argv[4]||3000)
 if (![3000,5000].includes(n)) throw Error('Expected 3000 or 5000 items per group')
 const restart = process.env.BEYONDEMC_RESTART
 if(restart && !/^\d+$/.test(restart)) throw Error('Use numeric restart test ID')
-const dir = restart ? 'runs/restart-'+variant+'-'+restart : 'runs/mixed-' + variant + '-' + limit + '-' + n
+const station=process.env.BEYONDEMC_STATION
+if(station && !/^\d+$/.test(station))throw Error("Numeric station test id required")
+const tps=process.env.BEYONDEMC_TPS
+if(tps && (!/^\d+$/.test(tps) || station || restart)) throw Error('Use an independent numeric TPS test ID')
+const dir = tps?'runs/tps-'+variant+'-'+tps:station?'runs/station-'+variant+'-'+station:restart ? 'runs/restart-'+variant+'-'+restart : 'runs/mixed-' + variant + '-' + limit + '-' + n
+if(tps && fs.existsSync(dir))throw Error('Use a fresh TPS test ID')
 fs.mkdirSync(dir + '/config/ProjectE', {recursive: true})
 if (!/^eula=true\s*$/m.test(fs.readFileSync('run/eula.txt','utf8'))) throw Error('No accepted development EULA')
 fs.copyFileSync('run/eula.txt',dir+'/eula.txt')
@@ -20,6 +25,9 @@ fs.writeFileSync(dir+'/config/ProjectE/custom_emc.json', JSON.stringify({entries
 const log=fs.createWriteStream(dir+'/mixed.log')
 const args=['runServer','-PtestN='+n,'--offline','--console=plain','-Pisolated','-PwithCreate','-PtestLimit='+limit,'-I','tools/mixed-storage/test.gradle']
 if(process.env.BEYONDEMC_STORAGE_TEST==='1') args.push('-PstorageTest')
+if(tps && process.env.BEYONDEMC_TPS_MEDIA==='1')args.push('-PwithMekanism')
+if(tps)args.push('-PtpsTest='+tps)
+if(station)args.push('-PstationTest='+station)
 if(restart) args.push('-PrestartTest='+restart)
 if(variant==='modern') args.push('-Pmodern')
 const child=spawn('cmd.exe',['/d','/c','tools\\gradlew-here.cmd',...args],{windowsHide:true})
@@ -27,7 +35,7 @@ let started=false,ended=false,passed=false
 function stop() {
   if (!ended) { ended=true; child.stdin.write('stop\r\n') }
 }
-const timeout=setTimeout(stop,150000)
+const timeout=setTimeout(stop,tps?360000:150000)
 function data(chunk) {
   log.write(chunk)
   const t=chunk.toString()

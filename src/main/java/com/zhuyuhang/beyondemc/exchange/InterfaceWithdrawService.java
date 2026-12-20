@@ -267,14 +267,19 @@ public final class InterfaceWithdrawService {
     }
 
     // 仅在本次抽取取尽了同一物品的实物后补齐。模拟不写入网络。
-    public static long supplement(DimensionsNet net, ItemStackKey key, long missing, boolean simulate) {
+    public static MaterializeQuote.Policy supplementQuote(DimensionsNet net, ItemStackKey key) {
         var stack = key.getReadOnlyStack();
-        if (missing <= 0 || EmcDepositHandler.skipReason(stack)!=null) return 0;
+        if (EmcDepositHandler.skipReason(stack)!=null) return null;
         var resolved = CanonicalExchange.resolve(stack);
-        if (resolved==null || !key.equals(new ItemStackKey(resolved.stack()))) return 0;
-        var info = resolved.info();
-        var policy = MaterializeQuote.policy(net,info);
+        if (resolved==null || !key.equals(new ItemStackKey(resolved.stack()))) return null;
+        return MaterializeQuote.policy(net,resolved.info());
+    }
+
+    public static long supplement(DimensionsNet net, ItemStackKey key, long missing, boolean simulate) {
+        if (missing <= 0) return 0;
+        var policy = supplementQuote(net,key);
         if (policy==null) return 0;
+        var info = policy.info();
         long count = Math.min(missing,policy.affordable());
         if (!simulate && count>0) {
             long cost = count*policy.unitPrice();

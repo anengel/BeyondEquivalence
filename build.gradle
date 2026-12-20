@@ -28,6 +28,7 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 repositories {
     mavenCentral()
+    maven { url = 'https://modmaven.dev/'; content { includeGroup 'mekanism' } }
     maven { url = 'https://api.modrinth.com/maven'; content { includeGroup 'maven.modrinth' } }
     maven {
         url = "https://maven.wintercogs.com/releases"
@@ -98,6 +99,10 @@ dependencies {
     // 坐标来源：docs/VERSIONS.md（CurseForge projectId / fileId，已核实）
     // ============================================================
     // Optional BD bridges. The published jar never bundles other mods.
+    def mek = file('libs/Mekanism-1.21.1-10.7.19.85.jar')
+    def mekDependency = mek.exists() ? files(mek) : 'mekanism:Mekanism:1.21.1-10.7.19.85'
+    compileOnly(mekDependency)
+    if (providers.gradleProperty('withMekanism').isPresent()) runtimeOnly(mekDependency)
     def ae = file('libs/appliedenergistics2-19.2.17.jar')
     def rs = file('libs/refinedstorage-neoforge-2.0.9.jar')
     compileOnly(ae.exists() ? files(ae) : 'maven.modrinth:XxWD5pD3:kfyIqgJ6')
