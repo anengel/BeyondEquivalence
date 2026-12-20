@@ -1,0 +1,90 @@
+# Build a self-restocking hopper supply
+
+[Downloads](../README.en.md) · [中文图文版](play.md) · [Permissions](#access) · [Logistics](#logistics) · [Troubleshooting](#help)
+
+For Beyond Equivalence 0.8.1. Start with a Beyond Dimensions network you can manage. The examples use vanilla recipes. The screenshots are independent examples from a test client. Chinese labels in parentheses help you locate the controls.
+
+## Read the network balance
+
+Deposit a plain iron ingot. With default settings, an eligible stack is converted into ProjectE EMC and the network learns it on the first actual conversion. Items without a value stay in storage. Open the guide (图鉴), search by name or registry ID and hover for the price, stock and purchasing power. Click to take one or Shift-click for up to a stack. The guide sends items to your inventory. A star marks a personal favorite.
+
+![Guide with balance, prices and learning status](images/guide.png)
+
+The screenshot shows 10,384 EMC. Buying a diamond at 8,192 leaves enough for eight ingots at 256 each. The displayed purchasing power for each item draws on the same balance.
+
+![Select an item before choosing a storage rule in the bottom row](images/management.png)
+
+In management (管理), switch the filter to all (全部), select the item and choose a rule. With an empty network, depositing 120 eligible ingots under the default rule converts all 120. Enter 100 and press 保留量 to keep 100 and convert 20. Choose 仅实物 to store all 120 physically. These rules apply to future deposits. Existing stock remains available to withdraw.
+
+## Make two hoppers, then scale up
+
+1. Start without chests or hoppers in storage. Set iron ingots and oak planks to physical storage. In the devices tab, temporarily turn off EMC for manual crafting (手动合成) and restocking (自动补货). This affects other network users too.
+2. Deposit 10 ingots and 16 planks. Open crafting (合成), search for `minecraft:hopper` or drag a hopper from JEI bookmarks. Enter 1, keep the network destination and review the tree. The recipe needs five ingots and a chest made from eight planks.
+3. Click 合成. When finished, check for one hopper, five ingots and eight planks. Click the manual order button (手动订单) to switch to restocking (定量补货). Set both target and trigger to 2. Save. The remaining materials should turn into a second hopper. Take one out and watch the order wait for more supplies.
+4. Restore the desired EMC permissions. Try the example below with only three physical ingots and two logs. A learned ingredient or intermediate can be purchased before the planner tries its recipe. The final item is always crafted.
+
+![Tree with iron on the left and a chest, planks and logs on the right](images/craft.png)
+
+The tree reads from the finished item down to its inputs. 存 means physical stock, 换 means exchange, 制 means craft, 余 means leftovers and 缺 indicates a shortage. Left-click a node to pin a recipe or material, right-click to collapse, drag the background to pan and scroll to zoom. Use 自动选路 to clear choices. If the network can buy a chest, pin its recipe to force the plank route.
+
+**Orders add items.** Ordering 64 when you already have ten adds 64. Choose network storage or player inventory. Overflow goes to the network. Queue the full order with 排队等料 or submit only the feasible part with 先做 N. The preview spends nothing. When work starts the server recalculates and reserves the batch. Pausing holds it. Canceling returns unspent EMC, unused materials, crafted parts and containers. Free storage if a job is waiting to deposit. Orders persist across server restarts.
+
+**Restocking targets physical stock.** Change the rule to trigger below 16 and refill to 64. At 15, with no incoming orders, the gap is 49 hoppers, or 245 ingots and 392 planks. Partial batches run as supplies arrive. Incoming hoppers fill the target before normal conversion rules apply. Removing the rule restores the original deposit policy.
+
+<a id="access"></a>
+## Decide how much automation can spend
+
+Set an amount and press 设保底 in management. With 10,000 EMC and a reserve of 2,000, automation can spend 8,000 across all ingredients. Manual crafting respects the reserve too. Direct player exchanges can still use the full balance.
+
+![Device-specific exchange permissions](images/devices.png)
+
+- **Devices (设备)** control spending by category. Disabling spending leaves physical stock available. Members can place orders and cancel their own. Managers can control shared rules and the whole queue.
+- **JEI** can fill the network crafting grid from learned items even outside the default 512 materialized entries. Use the recipe plus button. The planner considers physical supplies, exact components, alternatives and the combined cost of complete sets. Check 配方填充 if it fails.
+- **Slot scanners** can benefit from the shared priority list (优先). The entry limit does not cap knowledge. The AE2 and RS priority display switches default to off and operate separately from extraction via Beyond Dimensions.
+- **Create** can use the Beyond Dimensions schematicannon interface. Each line estimates stock and purchasing power separately. The checklist does not reserve the whole build cost.
+- **Check the ledger (收支)** for the latest 200 grouped records. High-frequency transfers may share a row. Totals reflect the displayed history window.
+
+![Ledger with two deposits and an automation expense](images/ledger.png)
+
+<a id="logistics"></a>
+## Deliver to a remote chest
+
+Craft the station with a Beyond Dimensions network interface above a comparator, a network pump below it and a space-time bar on either side. Place it while connected to the right network. It starts paused, with all six faces closed.
+
+![East face with a source floor and a refill threshold](images/station.png)
+
+**Adjacent chest.** Choose the face pointing to the chest, output (送出), active transfer (主动搬运) and a hopper sample. Select physical only (仅实物). Leave the network floor at 0, set the trigger to 4 and the target to 8. Save and enable the station. Taking five from a full chest should trigger delivery of five. The screenshot instead shows iron with a floor of 100, a target of 64 and a trigger of 16.
+
+**Remote chest.** Craft 16 pipes with redstone dust in the center, glass above and below, and iron ingots on the left and right. A wrench uses two ingots with a gap between them and a stick directly below that gap.
+
+1. Switch the station face to pipe access (管道取放), keep the hopper sample and save. Link the station and chest. Right-click any pipe with an empty hand. Identify both ports by coordinates.
+2. Select items, set the station port to extract (抽取), whitelist hoppers and set the source floor to 0. Set the chest port to insert (送入) and configure hoppers below 4 up to 8. Use the same color at both ends, leave redstone on always and confirm each port. New ports start closed.
+3. Supply at least eight hoppers. Once the chest fills, remove five. The network and chest have separate targets. Sending eight from 64 leaves 56, so the network will wait until it drops below 16. Leave the network trigger blank to replenish every deficit.
+
+![Pipe source port showing the sample grid and source floor](images/pipe.png)
+
+Use the wrench on a pipe arm to disconnect or on the center face to reconnect. Routes only use loaded chunks. Reconfirm replaced machines or rebound stations. Station lines require relevant network management rights as well as pipe access. Two stations on the same network cannot transfer to each other. Cross-network transfers default to physical stock only.
+
+![Water output on the station resource tab](images/resources.png)
+
+**Add water, FE and oxygen.** Connect a compatible machine. On the station face, open resources (资源), select output and pipe access for each resource and save the face. Use `minecraft:water` for water and `mekanism:oxygen` with Mekanism installed. FE uses one direction per face. Configure matching extraction and insertion colors per resource on the pipe. The network needs actual supplies of these resources.
+
+Default per-tick pipe source limits are 1,024 items, 16,000 mB, 1,000,000 FE and 16,000 chemical units. Actual transfer depends on endpoints and scheduling limits. A line limit of zero follows eight times the fastest eligible source for that resource, capped at 2.1 billion.
+
+<a id="help"></a>
+## Troubleshooting
+
+| Symptom | First check |
+| --- | --- |
+| Items vanish on deposit | Check ledger income. Set a physical storage rule before depositing more. |
+| Learned but missing from search | Clear filters, compare both installed builds and run `/beyondemc why minecraft:iron_ingot`. |
+| Manual exchange works but JEI fails | Check device permission, reserve, combined recipe cost, components and free network slots. JEI 19.76.1.484 needs [MezzConfig](https://modrinth.com/mod/mezzconfig/version/sCHar43R). |
+| Plan too complex | Lock an intermediate recipe or request a smaller batch. Smelting and milling need machines. |
+| Zero flow | Check face, direction, filter, channel, redstone, loaded route and pending returns. Make space at the source for rejected transfers. |
+
+<a id="upgrade"></a>
+## Upgrade or remove
+
+Back up the world and configuration. Stop client and server, replace the previous JAR and verify the balance, knowledge and queue on a copy. Version 0.8.1 retains the internal ID and protocol 7 from 0.8.0.
+
+**Before removal**, exchange network EMC into physical items and take them out. Unknown EMC entries may be discarded. Before downgrading or removing, disable restocking, finish or cancel jobs, let returns clear and dismantle stations and pipes. Collect all drops, including compression balls. Keep a complete backup for rollback.

@@ -1,5 +1,9 @@
 # Beyond Equivalence 项目资料库
 
+[0.8.1 玩家图文教程](play.md) · [命令与配置](reference.md) · [English guide](play.en.md) · [返回首页](../README.md)
+
+下方为开发档案。历史版本的文件名、协议和依赖仅适用于对应版本。
+
 > 本目录是"Minecraft 1.21.1 NeoForge 附属模组：把 EMC 接入超越维度的维度网络"项目的**全部工作资料**。
 > 目标读者：接手实现的开发者（人或 AI）。**先读本文件**。
 
