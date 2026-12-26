@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.zhuyuhang.beyondemc.mixin.chain",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "com.zhuyuhang.beyondemc.mixin.ChainPlugin",
+  "mixins": ["ChainEmcMixin", "CurioSaveMixin", "CurioMenuMixin", "CurioHandlerMixin", "AccessoryContainerMixin", "AccessoryMenuMixin", "AccessoryGuardMixin"],
+  "injectors": {"defaultRequire": 1}
+}

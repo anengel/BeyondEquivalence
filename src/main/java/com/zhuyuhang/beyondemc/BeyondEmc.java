@@ -76,6 +76,8 @@ public class BeyondEmc {
         });
         com.zhuyuhang.beyondemc.station.Station.register(modEventBus);
         DimensionHooks.register();
+        if (net.neoforged.fml.ModList.get().isLoaded("curios"))
+            com.zhuyuhang.beyondemc.chain.ChainItem.register(modEventBus);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) -> {
             com.zhuyuhang.beyondemc.craft.Workshop.tick(event.getServer());
             ItemMaterializer.flushPending();
@@ -106,7 +108,9 @@ public class BeyondEmc {
     }
 
     private void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("7");
+        var registrar = event.registrar("8");
+        if (net.neoforged.fml.ModList.get().isLoaded("curios"))
+            com.zhuyuhang.beyondemc.chain.ChainPackets.register(registrar);
         com.zhuyuhang.beyondemc.station.PipePackets.register(registrar);
         com.zhuyuhang.beyondemc.station.StationPackets.register(registrar);
         com.zhuyuhang.beyondemc.craft.CraftPackets.register(registrar);

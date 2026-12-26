@@ -4,20 +4,26 @@
 
 **让维度网络替你常备一组漏斗。** 有铁锭和木板时，网络会先做箱子，再做漏斗。铁锭不够时，它还能用共享的 ProjectE EMC 补差额。接上维度物流站和物流管，就能把成品送到指定的箱子。
 
-[English](README.en.md) · [图文教程](docs/play.md) · [下载 0.8.1](https://github.com/anengel/BeyondEquivalence/releases/tag/v0.8.1) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/anengel/BeyondEquivalence/issues)
+[English](README.en.md) · [图文教程](docs/play.md) · [下载 0.9.0](https://github.com/anengel/BeyondEquivalence/releases/tag/v0.9.0) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/anengel/BeyondEquivalence/issues)
 
 ![合成树显示一个漏斗所需的库存、兑换和制作步骤](docs/images/craft.png)
 
 图中只有 3 个铁锭。网络用 512 EMC 换出另外 2 个，再用 2 个原木做出木板和箱子。**最后一步一定按配方制作**，即使网络已学过漏斗。
 
-## 安装前先看超越维度版本
+## 0.9.0 · 维度饰链
+
+从这一版起只适配超越维度 **0.9.0**。网络左侧的书本打开知识图鉴，下面的图标打开自动合成。装有 Curios 时，可以用线、金锭、末影珍珠和钻石制作维度饰链。戴在项链位后按 **分号键**，选择戒指、腰带或其他栏位，从背包、网络实物和已学物品中挑选装备。独立图腾位支持自动补货。
+
+[查看配方、实机截图和测试记录](docs/chain.md)
+
+## 按超越维度版本选择安装包
 
 Minecraft **1.21.1** · Java **21** · NeoForge（开发环境 **21.1.249**）· [ProjectE **1.1.0**](https://www.curseforge.com/minecraft/mc-mods/projecte/files/6611984)
 
 | 超越维度 | 下载超越等价，二选一 | 该组合还需安装 |
 | --- | --- | --- |
-| [0.9.0](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/10371830) | [bd0.9.0 · 0.8.1](https://github.com/anengel/BeyondEquivalence/releases/download/v0.8.1/beyondequivalence-1.21.1-neoforge-bd0.9.0-0.8.1.jar) | [CompixelUI 0.3.1](https://github.com/Frostbite-time/CompixelUI/releases/tag/v0.3.1) + [Kotlin for Forge](https://www.curseforge.com/minecraft/mc-mods/kotlin-for-forge/files/9641139) |
-| [0.7.30](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/8812500) | [bd0.7.30 · 0.8.1](https://github.com/anengel/BeyondEquivalence/releases/download/v0.8.1/beyondequivalence-1.21.1-neoforge-bd0.7.30-0.8.1.jar) | — |
+| [0.9.0](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/10371830) | [bd0.9.0 · 0.9.0](https://github.com/anengel/BeyondEquivalence/releases/download/v0.9.0/beyondequivalence-1.21.1-neoforge-bd0.9.0-0.9.0.jar) | [CompixelUI 0.3.1](https://github.com/Frostbite-time/CompixelUI/releases/tag/v0.3.1) + [Kotlin for Forge](https://www.curseforge.com/minecraft/mc-mods/kotlin-for-forge/files/9641139) |
+| [0.7.30](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/8812500) | [bd0.7.30 · 0.8.1（停止维护）](https://github.com/anengel/BeyondEquivalence/releases/download/v0.8.1/beyondequivalence-1.21.1-neoforge-bd0.7.30-0.8.1.jar) | — |
 
 客户端与服务端使用同一行的组合。前置另装，均选 1.21.1 NeoForge 版。**升级前请备份存档与配置**，关服退出后替换旧包，无需修改存档或配置名。[升级、回退与卸载注意事项](docs/play.md#upgrade)
 

@@ -10,9 +10,13 @@ tasks.named('wrapper', Wrapper).configure {
     distributionType = Wrapper.DistributionType.BIN
 }
 
-def modern = providers.gradleProperty("modern").isPresent()
-def bdVersion = modern ? "0.9.0" : "0.7.30"
-def variant = modern ? "modern" : "legacy"
+def bdVersion = '0.9.0'
+def variant = 'modern'
+if (providers.gradleProperty("chainTest").isPresent()) {
+    sourceSets.main.java.srcDir("src/chainTest/java")
+    sourceSets.main.resources.srcDir("src/chainTest/resources")
+    tasks.named("jar").configure { enabled = false }
+}
 sourceSets.main.java.srcDir("src/" + variant + "/java")
 sourceSets.main.resources.srcDir("src/" + variant + "/resources")
 
@@ -73,7 +77,12 @@ neoForge {
         }
         server {
             server()
-            if (providers.gradleProperty("isolated").isPresent()) gameDirectory = file("runs/" + variant)
+            if (providers.gradleProperty("chainTest").isPresent()) {
+                gameDirectory = file("runs/chain-test")
+                systemProperty('sun.net.client.defaultConnectTimeout','3500')
+                systemProperty('sun.net.client.defaultReadTimeout','3500')
+            }
+            else if (providers.gradleProperty("isolated").isPresent()) gameDirectory = file("runs/" + variant)
             programArgument '--nogui'
         }
     }
@@ -98,6 +107,17 @@ dependencies {
     //
     // 坐标来源：docs/VERSIONS.md（CurseForge projectId / fileId，已核实）
     // ============================================================
+    def curios = file('libs/curios-neoforge-9.5.1+1.21.1.jar')
+    def accessories = file('libs/accessories-neoforge-1.1.0-beta.48+1.21.1.jar')
+    def curioApi = curios.exists() ? files(curios) : 'maven.modrinth:curios:9.5.1+1.21.1'
+    def accessoryApi = accessories.exists() ? files(accessories) : 'maven.modrinth:accessories:1.1.0-beta.48+1.21.1'
+    compileOnly(curioApi)
+    compileOnly(accessoryApi)
+    if (providers.gradleProperty('withCurios').isPresent()) runtimeOnly(curioApi)
+    if (providers.gradleProperty('withAccessories').isPresent()) {
+        runtimeOnly(accessoryApi)
+        runtimeOnly fileTree('libs') { include 'owo-lib-*.jar' }
+    }
     // Optional BD bridges. The published jar never bundles other mods.
     def mek = file('libs/Mekanism-1.21.1-10.7.19.85.jar')
     def mekDependency = mek.exists() ? files(mek) : 'mekanism:Mekanism:1.21.1-10.7.19.85'
@@ -120,20 +140,23 @@ dependencies {
     // 报 "Mod beyondemc requires beyonddimensions ... Currently, beyonddimensions is not installed"。
     // 在 MDG 里 additionalRuntimeClasspath 是给「需要进 run 类路径的普通库」用的
     // （BD 只用它装 tinypinyin），不是给模组用的。
-    if (modern) {
-        def ui = file("libs/compixel-neoforge-1.21.1-0.3.1-release.jar")
-        def kotlin = file("libs/kotlinforforge-5.13.0-all.jar")
-        implementation(ui.exists() ? files(ui) : "dev.compixel:compixel-neoforge-1.21.1:0.3.1")
-        runtimeOnly(kotlin.exists() ? files(kotlin) : "curse.maven:kotlin-for-forge-351264:9641139")
+    def ui = file("libs/compixel-neoforge-1.21.1-0.3.1-release.jar")
+    def kotlin = file("libs/kotlinforforge-5.13.0-all.jar")
+    // Kotlin and Compose are nested by their respective loaders at runtime.
+    if (ui.exists() && kotlin.exists()) {
+        compileOnly files(zipTree(ui).matching { include '**/*compixel-runtime-*.jar' },
+                          zipTree(kotlin).matching { include '**/kotlin-stdlib-2.*.jar' })
+    } else {
+        compileOnly 'org.jetbrains.kotlin:kotlin-stdlib:2.4.21'
+        compileOnly 'dev.compixel:compixel-runtime:1.4.0'
     }
+    implementation(ui.exists() ? files(ui) : "dev.compixel:compixel-neoforge-1.21.1:0.3.1")
+    runtimeOnly(kotlin.exists() ? files(kotlin) : "curse.maven:kotlin-for-forge-351264:9641139")
     if (bdJar.exists()) {
         compileOnly files(bdJar)
         runtimeOnly files(bdJar)
-    } else if (modern) {
-        implementation("com.wintercogs.beyonddimensions:beyonddimensions-1.21.1-neoforge:${bdVersion}") { transitive = false }
     } else {
-        compileOnly "curse.maven:beyond-dimensions-1222890:8812500"
-        runtimeOnly "curse.maven:beyond-dimensions-1222890:8812500"
+        implementation("com.wintercogs.beyonddimensions:beyonddimensions-1.21.1-neoforge:${bdVersion}") { transitive = false }
     }
 
     if (peJar.exists()) {
@@ -246,6 +269,15 @@ idea {
     module {
         downloadSources = true
         downloadJavadoc = true
+    }
+}
+
+if (providers.gradleProperty("chainTest").isPresent()) {
+    tasks.named("runServer", JavaExec) {
+        doLast {
+            if (!file("runs/chain-test/logs/latest.log").getText('UTF-8').contains('CHAIN PASS'))
+                throw new GradleException("维度饰链回归未通过，见 runs/chain-test/logs/latest.log")
+        }
     }
 }
 

@@ -1,4 +1,8 @@
 {
+  "item.beyondemc.dimension_chain": "维度饰链",
+  "key.beyondemc.chain": "整理维度饰链",
+  "rail.beyondemc.knowledge": "知识图鉴 · 兑换和管理网络",
+  "rail.beyondemc.craft": "自动合成 · 规划和补货",
   "types.beyondemc.emc_type.name": "EMC（等价能量）",
   "types.beyondemc.emc_amount": "已存储：%s EMC",
   "types.beyondemc.emc_hint": "存入有 EMC 价值的物品即可累积",

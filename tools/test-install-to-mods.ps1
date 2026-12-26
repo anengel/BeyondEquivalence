@@ -21,11 +21,11 @@
  全程只在仓库内的临时沙盒里操作，**不碰任何真实游戏实例**。
 
  用法：pwsh -NoProfile -ExecutionPolicy Bypass -File tools\test-install-to-mods.ps1
-      加 -Modern 测试超越维度 0.9.0，默认测试 0.7.30。
+      默认测试超越维度 0.9.0。
       加 -KeepSandbox 可保留沙盒目录以便人工查看。
 #>
 
-param([switch]$KeepSandbox, [switch]$Modern)
+param([switch]$KeepSandbox, [switch]$Modern = $true)
 
 $ErrorActionPreference = 'Stop'
 

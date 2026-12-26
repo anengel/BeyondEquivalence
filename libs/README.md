@@ -1,9 +1,14 @@
-# 0.3.3 双版本构建
+# 0.9.0 构建
 
-本目录的 jar 已由 Git 忽略。两版共用 ProjectE 1.1.0 和编译用 JEI 19.44.0.401，Create 6.0.10 是可选测试项。旧版的超越维度文件名沿用下表。新版离线构建需准备以下文件。
+本目录的 jar 已由 Git 忽略。当前分支仅构建超越维度 0.9.0 适配包。除 ProjectE 1.1.0 和下表中的文件外，请按后文准备 Mekanism、AE2 和 RS 的编译依赖。更早版本的依赖清单供维护历史存档时参考。
+
+使用 Java 21 运行 `gradlew build`。Curios 与 Accessories 均只用于编译，开发运行时可用 `-PwithCurios` 以及 `-PwithAccessories` 启用。测试服与示例见[饰链验证](../docs/chain.md)。
 
 | 本地文件名 | 获取方式 |
 |---|---|
+| curios-neoforge-9.5.1+1.21.1.jar | Curios，佩戴饰链所需 |
+| accessories-neoforge-1.1.0-beta.48+1.21.1.jar | Accessories，可从天境 1.5.10 的 META-INF/jarjar 目录取出用于编译 |
+| owo-lib-neoforge-0.12.15.5-beta.1+1.21.jar | 运行 Accessories 时需要 |
 | beyonddimensions-1.21.1-0.9.0.jar | [超越维度](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/10371830) |
 | compixel-neoforge-1.21.1-0.3.1-release.jar | [CompixelUI 发布包](https://github.com/Frostbite-time/CompixelUI/releases/tag/v0.3.1)，将 1.21.1 包重命名，加上 -release。包含 runtime 1.4.0 |
 | kotlinforforge-5.13.0-all.jar | [Kotlin for Forge](https://www.curseforge.com/minecraft/mc-mods/kotlin-for-forge/files/9641139) |

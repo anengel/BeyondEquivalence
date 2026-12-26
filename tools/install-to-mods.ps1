@@ -4,7 +4,7 @@
  用法（推荐双击 tools\install-to-mods.cmd）：
    pwsh -NoProfile -ExecutionPolicy Bypass -File tools\install-to-mods.ps1
    pwsh ... -File tools\install-to-mods.ps1 -ModsPath "D:\某实例\mods"
-   pwsh ... -File tools\install-to-mods.ps1 -Modern     # 超越维度 0.9.0，默认 0.7.30
+   pwsh ... -File tools\install-to-mods.ps1 -Modern     # 默认支持超越维度 0.9.0，保留旧参数
    pwsh ... -File tools\install-to-mods.ps1 -Yes        # 跳过确认
    pwsh ... -File tools\install-to-mods.ps1 -ListOnly   # 只列出候选 mods 目录，不改任何文件
 
@@ -21,7 +21,7 @@
 param(
     [string]$ModsPath,
     [switch]$Yes,
-    [switch]$Modern,
+    [switch]$Modern = $true,
     [switch]$ListOnly
 )
 

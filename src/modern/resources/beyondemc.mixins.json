@@ -21,7 +21,7 @@
     "EmitterMenuMixin"
   ],
   "client": [
-    "ClientNetStorageMixin"
+    "ClientNetStorageMixin", "NavigationMixin"
   ],
   "server": [],
   "injectors": {

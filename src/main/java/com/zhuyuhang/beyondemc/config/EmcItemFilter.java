@@ -33,7 +33,7 @@ public final class EmcItemFilter {
 
     /** 该物品是否**允许折算**。 */
     public static boolean allows(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) {
+        if (stack == null || stack.isEmpty() || BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals("beyondemc:dimension_chain")) {
             return false;
         }
         List<String> whitelist = BeyondEmcConfig.emcDepositWhitelist();
