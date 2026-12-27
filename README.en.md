@@ -4,11 +4,17 @@
 
 **Keep a chest stocked with hoppers.** Give a Beyond Dimensions network iron and planks, and it can craft chests, turn them into hoppers and send them to a remote container. Short on iron? The network can spend shared ProjectE EMC to cover the difference.
 
-[简体中文](README.md) · [Illustrated walkthrough](docs/play.en.md) · [Release 0.9.2](https://github.com/anengel/BeyondEquivalence/releases/tag/v0.9.2) · [Report a problem](https://github.com/anengel/BeyondEquivalence/issues)
+[简体中文](README.md) · [Illustrated walkthrough](docs/play.en.md) · [Release 0.9.3](https://github.com/anengel/BeyondEquivalence/releases/tag/v0.9.3) · [Report a problem](https://github.com/anengel/BeyondEquivalence/issues)
 
 ![A hopper plan with three iron ingots in stock and two paid for with EMC](docs/images/craft.png)
 
 In this example the network spends 512 EMC on two missing ingots and crafts the chest from two logs. The final hopper always goes through a crafting recipe.
+
+## 0.9.3 · Supply and collect through one pipe
+
+Send prediction matrices to a Simulation Chamber and collect its products on the same line. Configure the device ports at each end. Straight pipes, bends, branches and loops carry traffic both ways. Each direction has its own port allowance and both share the line limit.
+
+[Connect a station and a Simulation Chamber](docs/play.en.md#logistics)
 
 ## 0.9.2 · Inventory samples and automatic pipe filters
 
@@ -34,7 +40,7 @@ Use **Minecraft 1.21.1**, **Java 21**, **NeoForge** (built against 21.1.249) and
 
 | Beyond Dimensions | Beyond Equivalence download | Additional requirements |
 | --- | --- | --- |
-| [0.9.0](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/10371830) | [bd0.9.0 · 0.9.2](https://github.com/anengel/BeyondEquivalence/releases/download/v0.9.2/beyondequivalence-1.21.1-neoforge-bd0.9.0-0.9.2.jar) | [CompixelUI 0.3.1](https://github.com/Frostbite-time/CompixelUI/releases/tag/v0.3.1) + [Kotlin for Forge](https://www.curseforge.com/minecraft/mc-mods/kotlin-for-forge/files/9641139) |
+| [0.9.0](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/10371830) | [bd0.9.0 · 0.9.3](https://github.com/anengel/BeyondEquivalence/releases/download/v0.9.3/beyondequivalence-1.21.1-neoforge-bd0.9.0-0.9.3.jar) | [CompixelUI 0.3.1](https://github.com/Frostbite-time/CompixelUI/releases/tag/v0.3.1) + [Kotlin for Forge](https://www.curseforge.com/minecraft/mc-mods/kotlin-for-forge/files/9641139) |
 | [0.7.30](https://www.curseforge.com/minecraft/mc-mods/beyond-dimensions/files/8812500) | [bd0.7.30 · 0.8.1 (legacy)](https://github.com/anengel/BeyondEquivalence/releases/download/v0.8.1/beyondequivalence-1.21.1-neoforge-bd0.7.30-0.8.1.jar) | — |
 
 Install matching files on both client and server. Dependencies are separate downloads. **Upgrading?** Back up the world and configuration, stop the game and server, then replace the previous JAR. Registry names and configuration paths are unchanged. [Removal precautions](docs/play.en.md#upgrade)

@@ -1,6 +1,10 @@
 package com.zhuyuhang.beyondemc.client;
 
 import com.zhuyuhang.beyondemc.station.Face;
+import com.zhuyuhang.beyondemc.station.PipeBlock;
+import com.zhuyuhang.beyondemc.station.PipeEntity;
+import com.zhuyuhang.beyondemc.station.Station;
+import com.mojang.blaze3d.vertex.*;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.*;
@@ -143,8 +147,27 @@ public final class StationScreenTest {
             if(!face.channels[2].out.equals("mekanism:oxygen"))throw new AssertionError("oxygen");
         }
     }
+    private static float[] pipeLights(float phase){
+        int up=net.minecraft.core.Direction.UP.ordinal();
+        var state=Station.PIPE.get().defaultBlockState().setValue(PipeBlock.ARMS[up],true);
+        var pipe=new PipeEntity(net.minecraft.core.BlockPos.ZERO,state);
+        pipe.flow=(1 | 1<<6 | 1<<12)<<up;
+        var format=DefaultVertexFormat.POSITION_COLOR;
+        try(var memory=new ByteBufferBuilder(1024)){
+            var builder=new BufferBuilder(memory,VertexFormat.Mode.QUADS,format);
+            new PipeRenderer().renderAtPhase(pipe,phase,new PoseStack(),type->builder);
+            try(var mesh=builder.buildOrThrow()){
+                if(mesh.drawState().vertexCount()!=32)throw new AssertionError("two lights per surface");
+                var bytes=mesh.vertexBuffer().order(java.nio.ByteOrder.nativeOrder());
+                return new float[]{bytes.getFloat(4),bytes.getFloat(4*format.getVertexSize()+4)};
+            }
+        }
+    }
     @SuppressWarnings("unchecked")
     public static void pipe(Minecraft mc)throws Exception{
+        var early=pipeLights(.25f);var late=pipeLights(.75f);
+        if(early[0]<=late[0] || early[1]>=late[1])throw new AssertionError("duplex light movement");
+        System.out.println("SEARCH_TEST pipe duplex light vertices PASS");
         var screen=new PipeScreen(10,new SampleInventory(()->bag));
         mc.pushGuiLayer(screen);
         screen.c=new com.zhuyuhang.beyondemc.station.PipeConfig(1);

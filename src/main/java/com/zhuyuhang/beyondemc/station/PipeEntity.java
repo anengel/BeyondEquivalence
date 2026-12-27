@@ -20,8 +20,16 @@ public final class PipeEntity extends BlockEntity {
     final Map<Direction,Port> ports=new EnumMap<>(Direction.class);
     public final int[] rings=new int[24];
     public int flow,sockets;
-    long lastFlow=-100;
-    int lastMask;
+    // Keep the original active and inward bits. A third bank records outward
+    // traffic independently so that a single arm can show both directions.
+    static int inward(Direction d){return (1 | 1<<6)<<d.ordinal();}
+    static int outward(Direction d){return (1 | 1<<12)<<d.ordinal();}
+    public int flowDirection(Direction d){
+        int bit=1<<d.ordinal();
+        if((flow&bit)==0)return 0;
+        if((flow&(bit<<6))==0)return 2;
+        return (flow&(bit<<12))==0?1:3;
+    }
     PipeWorld graph;
 
     public PipeEntity(BlockPos p,BlockState s){super(Station.PIPE_TYPE.get(),p,s);}
@@ -91,7 +99,8 @@ public final class PipeEntity extends BlockEntity {
         final Direction side;
         final BlockPos pos;
         final PipeConfig[] config=new PipeConfig[4];
-        final int[] cursor=new int[4],dest=new int[4],pulse=new int[4];
+        final int[] cursor=new int[4],dest=new int[4],nextTarget=new int[4],pulse=new int[4],pulseIn=new int[4];
+        final PipeAccess.Arrivals[] arrivals=new PipeAccess.Arrivals[4];
         final long[] sent=new long[4],received=new long[4],lastOut=new long[4],lastIn=new long[4];
         boolean powered,paused,shared;
         UUID editor;
@@ -130,7 +139,8 @@ public final class PipeEntity extends BlockEntity {
         void confirm(UUID who,boolean share,String currentDevice){
             shared=share;editor=who;device=currentDevice;
             net=station()==null?-1:station().network;
-            paused=false;Arrays.fill(pulse,0);pipe.changed();
+            paused=false;Arrays.fill(pulse,0);Arrays.fill(pulseIn,0);
+            Arrays.fill(nextTarget,0);Arrays.fill(arrivals,null);pipe.changed();
         }
         void pause(){if(!paused && active()){paused=true;pipe.changed();}}
         void hold(int k,IStackKey<?> key,int n){
@@ -155,7 +165,7 @@ public final class PipeEntity extends BlockEntity {
             t.putString("device",device);t.putInt("net",net);t.putBoolean("pause",paused);
             t.putBoolean("shared",shared);
             if(editor!=null)t.putUUID("editor",editor);
-            t.putBoolean("power",powered);t.putIntArray("pulse",pulse);
+            t.putBoolean("power",powered);t.putIntArray("pulse",pulse);t.putIntArray("pulseIn",pulseIn);
             for(var c:config){
                 t.put("c"+c.kind,c.save(a));
                 int flags=0;
@@ -170,6 +180,9 @@ public final class PipeEntity extends BlockEntity {
             shared=t.getBoolean("shared");
             editor=t.hasUUID("editor")?t.getUUID("editor"):null;powered=t.getBoolean("power");
             if(t.getIntArray("pulse").length==4)System.arraycopy(t.getIntArray("pulse"),0,pulse,0,4);
+            // Older ports stored a single remaining allowance for both directions.
+            int[] in=t.getIntArray("pulseIn");
+            System.arraycopy(in.length==4?in:pulse,0,pulseIn,0,4);
             pending=ItemStack.parseOptional(a,t.getCompound("pending"));pendingKind=t.getInt("kind");
             for(int i=0;i<4;i++)try{
                 var c=PipeConfig.read(i,t.getCompound("c"+i),a);config[i]=c;

@@ -158,7 +158,7 @@ final class PipeWorld extends SavedData {
                     arms|=1<<d.ordinal();sockets|=1<<d.ordinal();g.ends.add(p);
                     if(!p.paused && p.active() && id>=0)g.networks.add(id);
                 }
-                if(pipe.flow!=0){pipe.flow=pipe.lastMask=0;pipe.sync();}
+                if(pipe.flow!=0){pipe.flow=0;pipe.sync();}
                 pipe.visuals(arms,sockets);
             }
             g.ends.sort(Comparator.comparing((Port p)->p.pos).thenComparing(p->p.side));

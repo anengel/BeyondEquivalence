@@ -61,6 +61,115 @@ public class PipeTest {
         var entry=new PipeConfig.Entry();entry.sample=new Face.Rule(stack(item,1));
         return entry;
     }
+    private static int amount(BarrelBlockEntity barrel,net.minecraft.world.item.Item item){
+        int count=0;
+        for(int i=0;i<barrel.getContainerSize();i++)if(barrel.getItem(i).is(item))count+=barrel.getItem(i).getCount();
+        return count;
+    }
+    static boolean duplex(int y,int length,int rate,int leftFilter,int rightFilter,boolean open){
+        var pos=new BlockPos(2,y,12);
+        var left=barrel(pos.west());var right=barrel(pos.east(length));
+        var line=new PipeEntity[length];
+        for(int i=0;i<length;i++)line[i]=install(pos.east(i));
+        var a=port(line[0],Direction.WEST,3);var b=port(line[length-1],Direction.EAST,3);
+        for(var p:List.of(a,b)){
+            var c=p.config[0];
+            c.rate=rate;
+            c.filter[0]=p==a?leftFilter:rightFilter;
+            if(open)continue;
+            c.filter[1]=1;
+            if(c.filter[0]==1)c.rules[0][0]=sample(p==a?IRON_INGOT:GOLD_INGOT);
+            c.rules[1][0]=sample(p==a?GOLD_INGOT:IRON_INGOT);
+        }
+        left.setItem(0,stack(IRON_INGOT,1));right.setItem(0,stack(GOLD_INGOT,1));
+        run(line[0]);
+        int east=amount(right,IRON_INGOT),west=amount(left,GOLD_INGOT);
+        var mid=line[length/2];
+        var client=new PipeEntity(mid.getBlockPos(),mid.getBlockState());
+        client.loadAdditional(mid.getUpdateTag(level.registryAccess()),level.registryAccess());
+        log("duplex length="+length+" rate="+rate+" filters="+leftFilter+"/"+rightFilter+" open="+open+" east="+east+" west="+west
+                +" lights="+client.flowDirection(Direction.WEST)+"/"+client.flowDirection(Direction.EAST));
+        check(client.flowDirection(Direction.WEST)==3 && client.flowDirection(Direction.EAST)==3
+                && client.flowDirection(Direction.UP)==0,"both directions in update tag");
+        check(sum(right)+sum(left)==2,"duplex conservation");
+        for(int i=0;i<10;i++)run(line[0]);
+        boolean stable=a.sent[0]==1 && b.sent[0]==1 && amount(right,IRON_INGOT)==1 && amount(left,GOLD_INGOT)==1;
+        if(open){
+            right.clearContent();
+            for(int i=0;i<10;i++)run(line[0]);
+            right.setItem(0,stack(IRON_INGOT,2));
+            for(int i=0;i<10;i++)run(line[0]);
+            check(amount(left,IRON_INGOT)==2 && sum(right)==0,"empty then restocked can reverse");
+        }
+        // Keep one live trunk for the restart check.
+        if(y!=252)a.config[0].mode=b.config[0].mode=0;
+        line[0].changed();
+        return east==1 && west==1 && stable;
+    }
+    static void bidirectional(){
+        boolean ok=duplex(252,5,1,1,1,false);
+        ok&=duplex(254,1,1,1,1,false);
+        ok&=duplex(256,5,1024,1,1,false);
+        ok&=duplex(258,5,1024,0,1,false);
+        ok&=duplex(260,5,1024,3,1,false);
+        ok&=duplex(262,5,1024,0,0,true);
+        ok&=duplex(264,5,1024,2,0,false);
+        check(ok,"expected both directions to deliver across the same connected pipe");
+    }
+    static void crossing(){
+        var pos=new BlockPos(2,266,10);
+        var west=barrel(pos.west());var east=barrel(pos.east(5));
+        var left=barrel(pos.north());var right=barrel(pos.east(4).north());
+        var main=new PipeEntity[5];var detour=new PipeEntity[5];
+        for(int i=0;i<5;i++)main[i]=install(pos.east(i));
+        for(int i=0;i<5;i++)detour[i]=install(pos.south().east(i));
+        var a=port(main[0],Direction.WEST,1);var b=port(main[4],Direction.EAST,1);
+        var c=port(main[0],Direction.NORTH,2);var d=port(main[4],Direction.NORTH,2);
+        a.config[0].color=d.config[0].color=1;b.config[0].color=c.config[0].color=2;
+        a.config[0].rate=b.config[0].rate=1;
+        west.setItem(0,stack(IRON_INGOT,4));east.setItem(0,stack(GOLD_INGOT,4));
+        run(main[0]);
+        check(amount(left,GOLD_INGOT)==1 && amount(right,IRON_INGOT)==1
+                && main[2].flowDirection(Direction.WEST)==3 && detour[2].flow==0,"two channels crossing");
+        main[1].cuts|=1<<Direction.EAST.ordinal();main[1].changed();run(main[0]);
+        check(amount(left,GOLD_INGOT)==2 && amount(right,IRON_INGOT)==2 && main[2].flowDirection(Direction.WEST)==0
+                && detour[2].flowDirection(Direction.WEST)==3,"both directions reroute around cut");
+        detour[1].cuts|=1<<Direction.EAST.ordinal();detour[1].changed();
+        run(main[0]);run(main[4]);
+        check(sum(left)==2 && sum(right)==2 && sum(west)==2 && sum(east)==2,"split line stops both ways");
+        main[1].cuts=0;main[1].changed();
+        var line=w.lines.get(main[0].line);line.rates[0]=1;
+        run(main[0]);check(sum(left)+sum(right)==5,"one aggregate line budget");
+        run(main[0]);check(amount(left,GOLD_INGOT)==3 && amount(right,IRON_INGOT)==3,"rotate through capped line");
+        line.rates[0]=0;line.lights=false;run(main[0]);
+        check(amount(left,GOLD_INGOT)==4 && amount(right,IRON_INGOT)==4 && main[2].flow==0,"lights optional");
+        a.config[0].mode=b.config[0].mode=0;main[0].changed();
+        log("duplex fork, loop reroute, split, reconnect, channels, quota and lights PASS");
+    }
+    static void duplexPulse(){
+        var pos=new BlockPos(2,268,10);
+        var west=barrel(pos.west());var east=barrel(pos.east());var pipe=install(pos);
+        var a=port(pipe,Direction.WEST,3);var b=port(pipe,Direction.EAST,3);
+        for(var p:List.of(a,b)){
+            var c=p.config[0];c.signal=3;c.rate=2;
+            c.filter[1]=1;c.rules[1][0]=sample(p==a?GOLD_INGOT:IRON_INGOT);
+        }
+        west.setItem(0,stack(IRON_INGOT,4));run(pipe);check(sum(east)==0,"no pulse");
+        level.setBlockAndUpdate(pos.below(),Blocks.REDSTONE_BLOCK.defaultBlockState());
+        run(pipe);
+        check(sum(east)==2 && pipe.flowDirection(Direction.WEST)==1 && pipe.flowDirection(Direction.EAST)==2,"one-way light");
+        var tag=a.save(level.registryAccess());var restored=new PipeEntity.Port(pipe,Direction.WEST);
+        restored.read(tag,level.registryAccess());
+        check(restored.pulse[0]==0 && restored.pulseIn[0]==2,"independent pulse persistence");
+        tag.remove("pulseIn");tag.putIntArray("pulse",new int[]{1,0,0,0});restored.read(tag,level.registryAccess());
+        check(restored.pulse[0]==1 && restored.pulseIn[0]==1,"legacy pulse allowance");
+        east.setItem(1,stack(GOLD_INGOT,4));
+        for(int i=0;i<10;i++)run(pipe);
+        check(amount(west,GOLD_INGOT)==2 && amount(east,IRON_INGOT)==2 && sum(east)==4 && sum(west)==4,"one pulse each way");
+        check(a.pulse[0]==0 && a.pulseIn[0]==0 && b.pulse[0]==0 && b.pulseIn[0]==0,"no double draw");
+        a.config[0].mode=b.config[0].mode=0;pipe.changed();
+        log("duplex pulse independent budgets and legacy NBT PASS");
+    }
     static void demand(){
         var pos=new BlockPos(5,214,5);
         var input=barrel(pos.west());var sink=barrel(pos.east());
@@ -95,8 +204,9 @@ public class PipeTest {
     }
     static void stationDemand(){
         var pos=new BlockPos(9,214,5);
-        var player=FakePlayerFactory.getMinecraft(level);
+        var player=FakePlayerFactory.get(level,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"DemandTester"));
         var net=DimensionsNet.createNewNetForPlayer(player,Long.MAX_VALUE,10000);
+        net.addManager(owner);
         level.setBlockAndUpdate(pos.west(),Station.BLOCK.get().defaultBlockState());
         var src=(StationEntity)level.getBlockEntity(pos.west());src.bind(net);
         var f=src.faces[E];f.direction=Face.SEND;f.connection=Face.PIPE;
@@ -126,12 +236,47 @@ public class PipeTest {
         check(count(net,IRON_INGOT)==15 && sum(sink)==117 && NetEmcAccessor.getEmc(net)==42*price,"high slot override");
         f.follow=0;f.out[93].keep=0;src.changed(E);run(pipe);
         check(count(net,IRON_INGOT)==0 && sum(sink)+sum(any)==132,"manual high slot");
+        // One shared station face supplies a machine's whitelist and takes products back.
+        pipe.ports.get(Direction.UP).config[0].mode=0;
+        f.direction=3;f.follow=1;f.filter=1;f.out[93]=null;
+        f.in[0]=new Face.Rule(stack(GOLD_INGOT,1));f.in[0].physical=true;
+        b.mode=3;b.filter[0]=0;
+        sink.clearContent();sink.setItem(0,stack(GOLD_INGOT,6));put(net,IRON_INGOT,7);
+        src.changed(E);pipe.changed();run(pipe);
+        log("station duplex delivered="+amount(sink,IRON_INGOT)+" returned="+count(net,GOLD_INGOT));
+        check(amount(sink,IRON_INGOT)==7 && sum(sink)==7 && count(net,GOLD_INGOT)==6
+                && count(net,IRON_INGOT)==0,"station follow + collect all");
         src.armed=false;src.changed();
         log("shared station demand PASS scope, physical, tag variants, EMC reserve, high slot, manual override");
     }
+    static void manyPorts(){
+        var pos=new BlockPos(2,270,10);
+        var operator=FakePlayerFactory.get(level,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"ManyPorts"));
+        var net=DimensionsNet.createNewNetForPlayer(operator,Long.MAX_VALUE,10000);net.addManager(owner);
+        level.setBlockAndUpdate(pos.west(),Station.BLOCK.get().defaultBlockState());
+        var src=(StationEntity)level.getBlockEntity(pos.west());src.bind(net);
+        var face=src.faces[E];face.direction=3;face.follow=1;face.filter=1;face.connection=Face.PIPE;
+        face.in[0]=new Face.Rule(stack(GOLD_INGOT,1));face.in[0].physical=true;
+        src.armed=true;src.changed();put(net,IRON_INGOT,12);
+        var machines=new ArrayList<BarrelBlockEntity>();
+        for(int i=0;i<12;i++){
+            var pt=pos.east(i);
+            var machine=barrel(pt.north());machines.add(machine);machine.setItem(0,stack(GOLD_INGOT,1));
+            var c=port(install(pt),Direction.NORTH,3).config[0];
+            c.filter[1]=1;c.rules[1][0]=sample(IRON_INGOT);c.rules[1][0].target=1;
+        }
+        var start=w.nodes.get(pos);
+        for(int i=0;i<30;i++)run(start);
+        long supplied=machines.stream().filter(m->amount(m,IRON_INGOT)==1).count();
+        log("duplex 12 branches supplied="+supplied+" returned="+count(net,GOLD_INGOT));
+        check(supplied==12 && count(net,GOLD_INGOT)==12 && count(net,IRON_INGOT)==0,"busy line eventually services both ways");
+        src.armed=false;src.changed();
+        for(int i=0;i<12;i++)w.nodes.get(pos.east(i)).ports.get(Direction.NORTH).config[0].mode=0;
+        start.changed();
+    }
     // Real HNN block, not MediaTest's barrel capability. The chamber faces
     // east, the station faces north and the line has seven consecutive pipes.
-    static void chamber(){
+    static void chamber() throws ReflectiveOperationException{
         if(!net.neoforged.fml.ModList.get().isLoaded("hostilenetworks"))return;
         var block=net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(
                 net.minecraft.resources.ResourceLocation.parse("hostilenetworks:sim_chamber"));
@@ -183,6 +328,36 @@ public class PipeTest {
         log("HNN chamber east before=128 paused=128 enabled="+after+" network="+storage.getStackByKey(key).amount()+" interface="+secondary.received[2]);
         check(after>128 && after-128+secondary.received[2]==5000000-storage.getStackByKey(key).amount(),"HNN station FE balance");
         secondary.config[2].mode=0;
+        // Optional HNN test fixture. Seed a real model and output stack without
+        // requiring a mob farm or a compile-time dependency on the mod.
+        var registry=Class.forName("dev.shadowsoffire.hostilenetworks.data.DataModelRegistry");
+        var models=(Collection<?>)registry.getMethod("getForEntity",net.minecraft.world.entity.EntityType.class)
+                .invoke(registry.getField("INSTANCE").get(null),net.minecraft.world.entity.EntityType.ZOMBIE);
+        var items=net.minecraft.core.registries.BuiltInRegistries.ITEM;
+        var model=stack(items.get(net.minecraft.resources.ResourceLocation.parse("hostilenetworks:data_model")),1);
+        model.getItem().getClass().getMethod("setStoredModel",ItemStack.class,
+                Class.forName("dev.shadowsoffire.hostilenetworks.data.DataModel")).invoke(null,model,models.iterator().next());
+        var matrix=items.get(net.minecraft.resources.ResourceLocation.parse("hostilenetworks:prediction_matrix"));
+        var product=items.get(net.minecraft.resources.ResourceLocation.parse("hostilenetworks:overworld_prediction"));
+        var inventory=(net.neoforged.neoforge.items.IItemHandlerModifiable)level.getCapability(
+                net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK,pos.west(),Direction.EAST);
+        inventory.setStackInSlot(0,model);inventory.setStackInSlot(2,stack(product,64));
+        put(network,matrix,64);
+        north.follow=1;north.filter=1;
+        north.in[0]=new Face.Rule(stack(product,1));north.in[0].physical=true;
+        var machine=dest.config[0];
+        machine.mode=3;machine.filter[1]=1;machine.rules[1][0]=sample(matrix);
+        machine.rate=src.config[0].rate=64;
+        station.changed();e.changed();run(e);
+        var middle=w.nodes.get(pos.south(3));
+        log("HNN duplex matrices="+inventory.getStackInSlot(1).getCount()+" products="+count(network,product)
+                +" mid="+middle.flowDirection(Direction.NORTH)+"/"+middle.flowDirection(Direction.SOUTH));
+        check(inventory.getStackInSlot(1).is(matrix) && inventory.getStackInSlot(1).getCount()==64
+                && inventory.getStackInSlot(2).isEmpty() && count(network,product)==64 && count(network,matrix)==0
+                && middle.flowDirection(Direction.NORTH)==3 && middle.flowDirection(Direction.SOUTH)==3,"HNN shared duplex");
+        machine.mode=0;machine.rules[1][0]=null;
+        inventory.setStackInSlot(0,ItemStack.EMPTY);inventory.setStackInSlot(1,ItemStack.EMPTY);
+        after=sink.getEnergyStored();
         station.armed=false;station.changed();
         var battery=barrel(pos.east());
         var source=level.getCapability(power,battery.getBlockPos(),Direction.WEST);
@@ -376,6 +551,14 @@ public class PipeTest {
             level.getChunkAt(POS);level.setChunkForced(0,0,true);
             owner=FakePlayerFactory.getMinecraft(level).getUUID();
             if(Files.exists(Path.of("pipe.id"))){
+                var pos=new BlockPos(2,252,12);
+                var first=(PipeEntity)level.getBlockEntity(pos);
+                var last=(PipeEntity)level.getBlockEntity(pos.east(4));
+                var west=(BarrelBlockEntity)level.getBlockEntity(pos.west());
+                var east=(BarrelBlockEntity)level.getBlockEntity(pos.east(5));
+                check(amount(west,GOLD_INGOT)==1 && amount(east,IRON_INGOT)==1,"duplex stock persisted");
+                check(first.ports.get(Direction.WEST).mode(0)==3 && last.ports.get(Direction.EAST).mode(0)==3,"duplex modes persisted");
+                west.setItem(3,stack(IRON_INGOT,1));east.setItem(3,stack(GOLD_INGOT,1));
                 var follow=(PipeEntity)level.getBlockEntity(new BlockPos(5,214,5));
                 check(follow.ports.get(Direction.WEST).config[0].follows(),"demand mode persisted");
                 var start=(PipeEntity)level.getBlockEntity(POS);
@@ -388,11 +571,22 @@ public class PipeTest {
                 src.clearContent();
                 new PipeAccess(level,port,0,1024).retry();
                 check(port.pending.isEmpty() && src.getItem(0).is(GOLD_INGOT) && sum(src)==9,"retry after restart");
-                log("pipe restart PASS");return true;
+                return false;
             }
             hitTest();routing();bulk();controls();merge();stationAfterPipe();chamber();demand();stationDemand();
+            bidirectional();crossing();duplexPulse();manyPorts();
         }
 
+        // Tick zero runs before chunk block entities register with PipeWorld.
+        // Let the normal level tick rebuild the graph and service both ports.
+        if(tick==10 && Files.exists(Path.of("pipe.id"))){
+            var pos=new BlockPos(2,252,12);
+            var west=(BarrelBlockEntity)level.getBlockEntity(pos.west());
+            var east=(BarrelBlockEntity)level.getBlockEntity(pos.east(5));
+            check(amount(west,GOLD_INGOT)==2 && amount(east,IRON_INGOT)==2 && sum(west)+sum(east)==4,"duplex restart");
+            log("five-pipe duplex after restart PASS");
+            log("pipe restart PASS");return true;
+        }
         if(tick==130)setup();
         if(tick>=131 && tick<=260){
             for(int i=0;i<N;i++){

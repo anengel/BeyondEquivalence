@@ -77,6 +77,14 @@ Station faces can now add pages of 27 samples in each direction. Click **+** to 
 * Save each endpoint. The source now follows the connected whitelists. Changing or removing a destination changes demand automatically. Unfiltered ports, exclusion lists and other colors do not create demand. Manual source floors still apply.
 * Choose 跟随+EMC on the station to permit EMC fallback. Physical-only overrides, permissions, the network reserve and the cross-network switch still apply. Active station transfers and third-party pipes continue to use manual samples.
 
+**Send supplies and collect products on one pipe (0.9.3+).** Configure the device ports at each end. Straight pipes, bends, branches and loops carry traffic both ways. If one segment disconnects, transfers can use any remaining loaded path.
+
+1. On the shared station face, enable pipe access and bidirectional mode (双向). Choose physical stock on demand (跟随·实物) for output. Whitelist the products to collect or allow all returns. An empty return whitelist blocks all products.
+2. At a Simulation Chamber, install a matching data model. Set the item port to 双向, whitelist prediction matrices for insertion and allow all extraction or list the products. Enable the station and match the channel colors. For power, enable FE output at the station and FE insertion at the machine.
+3. Check the chamber for matrices and the network for products. Two moving lights on the same arm indicate recent transfers in both directions.
+
+Bidirectional ports have separate send and receive allowances per tick and per pulse. Both directions share the line limit. A whitelist takes precedence over an unrestricted filter or exclusion list. Extraction wins when an independent port explicitly lists the same item on both whitelists. Open ports avoid immediately extracting their own deliveries. For dedicated production lines, specify the ingredients or products explicitly.
+
 ![Using the pipe inventory drawer to set item filters](images/pipe-bag.png)
 
 Use the wrench on a pipe arm to disconnect or on the center face to reconnect. Routes only use loaded chunks. Reconfirm replaced machines or rebound stations. Station lines require relevant network management rights as well as pipe access. Two stations on the same network cannot transfer to each other. Cross-network transfers default to physical stock only.

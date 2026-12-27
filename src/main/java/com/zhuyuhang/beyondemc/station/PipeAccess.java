@@ -25,7 +25,7 @@ final class PipeAccess {
     final int slots;
     private PipeDemand demand;
     private Map<PipeConfig.Entry,Long> counts;
-    int remaining;
+    int remainingOut,remainingIn;
     static final ResourceChannel[] ADAPTERS={null,new ResourceChannel(0),new ResourceChannel(1),new ResourceChannel(2)};
     @SuppressWarnings("unchecked")
     PipeAccess(ServerLevel l,Port p,int k,int cap){
@@ -36,18 +36,25 @@ final class PipeAccess {
         media=k!=0?(IStackHandlerWrapper<Object>)ADAPTERS[k].neighbor(l,p.pos,face):null;
         slots=items!=null?items.getSlots():media!=null?media.getSlots():0;
         rate=p.rate(k);
-        remaining=p.shared?Math.min(cap,rate):config.signal==3?Math.min(cap,p.pulse[k]):config.mode==2?cap:Math.min(cap,rate);
+        remainingOut=Math.min(cap,rate);
+        remainingIn=!p.shared && config.mode==2?cap:remainingOut;
+        if(!p.shared && config.signal==3){
+            remainingOut=Math.min(cap,p.pulse[k]);
+            remainingIn=Math.min(cap,p.pulseIn[k]);
+        }
     }
     PipeConfig.Entry rule(int direction,IStackKey<?> key){
-        if(follows() && port.mode(0)==3){
-            // Separate inbound and outbound resources even if two ports follow each other.
-            if(direction==0 && acceptsInput(key))return null;
-            if(direction==1 && !whitelist())return null;
-        }
+        // Follow constrains destinations for our output, never our own return path.
+        if(direction==0 && follows() && port.mode(0)==3 && acceptsInput(key))return null;
         // The station's own handler checks the exact stack and excludes its
         // outputs on input. An extra "match all" pipe filter would block duplex.
         if(port.shared)return PipeConfig.ANY;
-        if(direction==1 && config.mode==3 && !config.follows() && config.match(0,key)!=null)return null;
+        if(config.mode==3 && !config.follows()){
+            // Explicit lists beat broad filters. Keep extraction precedence for
+            // the same resource explicitly listed in both directions.
+            if(direction==1 && config.filter[0]==1 && config.match(0,key)!=null)return null;
+            if(direction==0 && config.filter[0]!=1 && config.filter[1]==1 && config.match(1,key)!=null)return null;
+        }
         return config.match(direction,key);
     }
     boolean follows(){
@@ -71,6 +78,35 @@ final class PipeAccess {
         }
         if(face.sendSlots==null)face.index();
         return face.sendSlots.length;
+    }
+    // Broad duplex filters can match both directions. Remember actual arrivals
+    // only while the resource is still visible at this port. Use the existing
+    // extraction cursor so an idle or very large inventory needs no extra scan.
+    static final class Arrivals {
+        private final LinkedHashMap<IStackKey<?>,Integer> seen=new LinkedHashMap<>();
+        void mark(IStackKey<?> key,int cursor,int slots){
+            seen.putLast(key,cursor);
+            // A sink may keep accepting new types with no eligible return
+            // route, in which case its extraction cursor never advances.
+            while(seen.size()>slots)seen.pollFirstEntry();
+        }
+        boolean returning(KeyAmount row,int cursor,int slots){
+            while(!seen.isEmpty() && Integer.compareUnsigned(cursor-seen.firstEntry().getValue(),slots)>0)
+                seen.pollFirstEntry();
+            if(row==null || row.amount()<=0 || !seen.containsKey(row.key()))return false;
+            mark(row.key(),cursor,slots);
+            return true;
+        }
+    }
+    void delivered(IStackKey<?> key){
+        if(config.mode!=3 || config.filter[0]==1 || config.filter[1]==1 || follows())return;
+        if(port.arrivals[kind]==null)port.arrivals[kind]=new Arrivals();
+        port.arrivals[kind].mark(key,port.cursor[kind],slots);
+    }
+    KeyAmount outgoing(int slot){
+        var row=at(slot);
+        var arrivals=port.arrivals[kind];
+        return arrivals!=null && arrivals.returning(row,port.cursor[kind],slots)?null:row;
     }
     KeyAmount at(int i){
         if(kind==0){

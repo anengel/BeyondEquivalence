@@ -274,7 +274,7 @@ public final class PipeScreen extends Screen {
             if(port.getBoolean("pause"))label(g,"设备变化 · 核对后确认保存",8,h-14,w-16,AMBER);
             else if(port.getBoolean("station") && !port.getBoolean("armed"))label(g,"整站暂停 · 请到物流站启用整站",8,h-14,w-16,AMBER);
             else if(data.contains("powerHint"))label(g,data.getString("powerHint"),8,h-14,w-16,AMBER);
-            else if(!shared())label(g,c.follows()?"仅抽至同色送入白名单 · 手动抽取项可设留底":c.mode==3?"双向时抽取规则优先，请分开指定物品":"数量填 0 不限 · 触发线填 0 表示低于目标即补",8,h-14,w-16,DIM);
+            else if(!shared())label(g,c.follows()?"仅抽至同色送入白名单 · 手动抽取项可设留底":c.mode==3?"双向收发分别限速 · 白名单优先于全部或排除":"数量填 0 不限 · 触发线填 0 表示低于目标即补",8,h-14,w-16,DIM);
         }
         if(shared()){
             label(g,"物流站 · 网络 "+port.getInt("net"),9,82,172,SEA);

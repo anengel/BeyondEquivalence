@@ -10,9 +10,11 @@ import static com.zhuyuhang.beyondemc.station.PipeEntity.Port;
 
 /** One scheduler per connected component. No block tickers or travelling stacks. */
 final class PipeFlow {
-    private final int[] first=new int[4],turn=new int[4],sleep=new int[4];
+    private final int[] first=new int[4],turn=new int[4],sleep=new int[4],resume=new int[4];
     private final Map<PipeEntity,Map<PipeEntity,PipeEntity>> paths=new LinkedHashMap<>();
-    private final Set<PipeEntity> lit=new HashSet<>();
+    // A short, independent trail for each direction also shows alternating
+    // deliveries when the whole line is limited to one operation at a time.
+    private final Map<PipeEntity,long[]> lit=new HashMap<>();
     static boolean capable(ServerLevel l,BlockPos pos,Direction face){
         return l.getCapability(Capabilities.ItemHandler.BLOCK,pos,face)!=null ||
             l.getCapability(Capabilities.FluidHandler.BLOCK,pos,face)!=null ||
@@ -49,20 +51,28 @@ final class PipeFlow {
             var pos=p.getBlockPos();
             var delta=parent.getBlockPos().subtract(pos);
             Direction entry=p==a.pipe?a.side:Direction.fromDelta(delta.getX(),delta.getY(),delta.getZ());
-            int mask=(65<<entry.ordinal()) | (1<<exit.ordinal());
-            if(p.lastFlow==time)mask|=p.flow;
-            p.lastFlow=time;lit.add(p);
-            p.flow=mask;
+            var until=lit.computeIfAbsent(p,ignored->new long[12]);
+            until[entry.ordinal()]=until[6+exit.ordinal()]=time+5;
             if(p==a.pipe)break;
             exit=entry.getOpposite();
         }
     }
     void run(ServerLevel l,PipeWorld.Group g){
         long now=l.getGameTime();
-        lit.removeIf(p->{
-            if(now-p.lastFlow<5 && g.line.lights)return false;
-            p.flow=p.lastMask=0;p.sync();return true;
+        transfer(l,g,now);
+        lit.entrySet().removeIf(row->{
+            var pipe=row.getKey();
+            var until=row.getValue();
+            int mask=0;
+            if(g.line.lights)for(var d:StationEntity.SIDES){
+                if(until[d.ordinal()]>now)mask|=PipeEntity.inward(d);
+                if(until[6+d.ordinal()]>now)mask|=PipeEntity.outward(d);
+            }
+            if(pipe.flow!=mask){pipe.flow=mask;pipe.sync();}
+            return mask==0;
         });
+    }
+    private void transfer(ServerLevel l,PipeWorld.Group g,long now){
         if(g.ends.isEmpty())return;
         for(var p:g.ends){
             if(!p.active() && p.pending.isEmpty())continue;
@@ -77,7 +87,10 @@ final class PipeFlow {
             boolean signal=false;
             for(var c:p.config)if(c.mode!=0 && c.signal!=0){signal=l.hasNeighborSignal(p.pipe.getBlockPos());break;}
             if(signal!=p.powered){
-                if(signal)for(var c:p.config)if(c.signal==3)p.pulse[c.kind]=c.rate;
+                if(signal)for(var c:p.config)if(c.signal==3){
+                    p.pulse[c.kind]=(c.mode&1)!=0?c.rate:0;
+                    p.pulseIn[c.kind]=(c.mode&2)!=0?c.rate:0;
+                }
                 p.powered=signal;p.pipe.setChanged();Arrays.fill(sleep,0);
             }
             if(!p.pending.isEmpty() && now%5==0)new PipeAccess(l,p,p.pendingKind,PipeConfig.MAX).retry();
@@ -87,13 +100,15 @@ final class PipeFlow {
             if(sleep[k]>0){sleep[k]--;continue;}
             if(!schedule(l,g,k))sleep[k]=4;
         }
-        for(var p:lit)if(p.flow!=p.lastMask){p.lastMask=p.flow;p.sync();}
     }
     static void debit(PipeAccess a,int n,boolean source){
         var p=a.port;int k=a.kind;
-        a.remaining-=n;
-        if(source)p.sent[k]+=n;else p.received[k]+=n;
-        if(!p.shared && a.config.signal==3){p.pulse[k]-=n;p.pipe.setChanged();}
+        if(source){a.remainingOut-=n;p.sent[k]+=n;}
+        else{a.remainingIn-=n;p.received[k]+=n;}
+        if(!p.shared && a.config.signal==3){
+            if(source)p.pulse[k]-=n;else p.pulseIn[k]-=n;
+            p.pipe.setChanged();
+        }
     }
     private boolean schedule(ServerLevel l,PipeWorld.Group g,int k){
         var sources=new ArrayList<PipeAccess>();var targets=new ArrayList<PipeAccess>();
@@ -104,19 +119,27 @@ final class PipeFlow {
             int mode=p.mode(k);
             if(mode==0 || p.paused)continue;
             if(!p.shared && (c.signal==1 && !p.powered || c.signal==2 && p.powered
-                    || c.signal==3 && p.pulse[k]<=0))continue;
+                    || c.signal==3 && p.pulse[k]<=0 && p.pulseIn[k]<=0))continue;
             var a=new PipeAccess(l,p,k,cap);
             if(a.slots==0)continue;
-            if((mode&1)!=0 && p.pending.isEmpty()){sources.add(a);fastest=Math.max(fastest,a.rate);}
-            if((mode&2)!=0)targets.add(a);
+            if((mode&1)!=0 && a.remainingOut>0 && p.pending.isEmpty()){sources.add(a);fastest=Math.max(fastest,a.rate);}
+            if((mode&2)!=0 && a.remainingIn>0)targets.add(a);
         }
         if(sources.isEmpty() || targets.isEmpty())return false;
         int limit=Math.min(cap,g.line.rates[k]>0?g.line.rates[k]:(int)Math.min(PipeConfig.MAX,8L*fastest));
         int initial=limit;
-        Collections.rotate(sources,-Math.floorMod(first[k]++,sources.size()));
+        // Finish a truncated scan before starting another priority round.
+        // Otherwise empty duplex inventories can spend the entire work budget
+        // every tick before a station even gets to offer its output.
+        int start=resume[k]%sources.size();
+        resume[k]=0;
+        Collections.rotate(sources,-Math.floorMod(first[k],sources.size()));
         sources.sort(Comparator.comparingInt((PipeAccess a)->-a.config.priority).thenComparing(a->a.station!=null));
         int operations=BeyondEmcConfig.pipeOperations();
-        for(var a:sources){
+        for(int index=0;index<sources.size();index++){
+            int current=(start+index)%sources.size();
+            if(operations<2){resume[k]=current;break;}
+            var a=sources.get(current);
             var p=a.port;
             var list=new ArrayList<PipeAccess>();
             for(var b:targets)if(!p.pos.equals(b.port.pos) && a.config.color==b.config.color &&
@@ -131,27 +154,36 @@ final class PipeFlow {
             list.sort(Comparator.comparingInt(b->-b.config.priority));
             Set<Port> shown=null;
             int misses=0;
-            while(a.remaining>0 && misses<slots && limit>0){
-                if(--operations<0 || p.pipe.graph.dirty || !p.pending.isEmpty())break;
+            while(a.remainingOut>0 && misses<slots && limit>0){
+                if(operations<2 || p.pipe.graph.dirty || !p.pending.isEmpty())break;
+                operations--;
                 int slot=Math.floorMod(p.cursor[k]++,slots);
+                int next=p.nextTarget[k]%list.size();
+                p.nextTarget[k]=0;
                 misses++;
-                var row=a.at(slot);
+                var row=a.outgoing(slot);
                 if(row==null || row.amount()<=0)continue;
                 var key=row.key();var source=a.rule(0,key);
                 if(source==null)continue;
-                int want=Math.min(limit,a.remaining);
+                int want=Math.min(limit,a.remainingOut);
                 if(source.keep>0 && !(a.station!=null && k==0)){
                     long count=a.stock(source,key);
                     if(count<=source.keep)continue;
                     want=(int)Math.min(want,count-source.keep);
                 }
-                for(int j=0;j<list.size();j++){
+                for(int j=next;j<list.size();j++){
+                    if(operations==0){
+                        // Re-read the source and revalidate the remaining targets
+                        // on the next pass. No stack or capability is cached.
+                        p.cursor[k]--;p.nextTarget[k]=j;
+                        break;
+                    }
                     var b=list.get(j);
-                    if(--operations<0)break;
-                    if(b.remaining<=0)continue;
+                    operations--;
+                    if(b.remainingIn<=0)continue;
                     var dest=b.rule(1,key);
                     if(dest==null)continue;
-                    int n=Math.min(want,b.remaining);
+                    int n=Math.min(want,b.remainingIn);
                     if(g.line.route==0 && list.size()>1)n=Math.min(n,Math.max(1,(int)(((long)a.rate+list.size()-1)/list.size())));
                     long count=0;
                     if(dest.target>0){
@@ -164,7 +196,7 @@ final class PipeFlow {
                     int moved=a.send(slot,row,b,n,source.keep);
                     if(moved<=0){if(!p.pending.isEmpty() || p.pipe.graph.dirty)break;continue;}
                     if(a.station==null)a.change(key,-moved);
-                    if(b.station==null)b.change(key,moved);
+                    if(b.station==null){b.change(key,moved);b.delivered(key);}
                     limit-=moved;debit(a,moved,true);debit(b,moved,false);
                     if(dest.target>0 && count+moved>=dest.target)latch(b,dest,false);
                     misses=0;
@@ -183,8 +215,9 @@ final class PipeFlow {
                     break;
                 }
             }
-            if(operations<0 || limit==0 || p.pipe.graph.dirty)break;
+            if(limit==0 || p.pipe.graph.dirty)break;
         }
+        if(resume[k]==0)first[k]++;
         return limit<initial;
     }
     void latch(PipeAccess b,PipeConfig.Entry e,boolean on){
