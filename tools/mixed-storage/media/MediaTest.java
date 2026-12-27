@@ -128,7 +128,8 @@ public final class MediaTest implements StationBenchmark.Resources {
         config(src.faces[E],SEND);config(end.faces[W],RECEIVE);
         for(int i=1;i<=3;i++){
             src.faces[E].channels[i-1].rate=end.faces[W].channels[i-1].rate=PipeConfig.MAX;
-            a.config[i].mode=1;b.config[i].mode=2;a.config[i].rate=b.config[i].rate=PipeConfig.MAX;
+            a.config[i].rate=b.config[i].rate=PipeConfig.MAX;
+            check(a.mode(i)==1 && b.mode(i)==2 && a.config[i].mode==0 && b.config[i].mode==0,"shared media "+i);
         }
         src.changed();end.changed();a.pipe.changed();
         for(var key:keys)check(src.network().getUnifiedStorage().insert(key,PipeConfig.MAX,false).amount()==0,"seed 21e8");

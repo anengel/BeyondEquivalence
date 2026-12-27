@@ -109,7 +109,10 @@ public class SearchTest {
             if(frames==77)screenshot(mc,"chemical");
             if(frames==77)com.zhuyuhang.beyondemc.client.StationScreenTest.pipe(mc);
             if(frames<84)return;
-            screenshot(mc,"pipe");
+            if(frames==84){screenshot(mc,"pipe");com.zhuyuhang.beyondemc.client.StationScreenTest.port(mc,false);}
+            if(frames==88){screenshot(mc,"pipe-power");com.zhuyuhang.beyondemc.client.StationScreenTest.port(mc,true);}
+            if(frames<93)return;
+            screenshot(mc,"pipe-shared");
             BeyondEmc.LOGGER.info("SEARCH_TEST pipe selection=true search=true");
             BeyondEmc.LOGGER.info("SEARCH_TEST media MEK={} JEI={}",net.neoforged.fml.ModList.get().isLoaded("mekanism"),net.neoforged.fml.ModList.get().isLoaded("jei"));
             BeyondEmc.LOGGER.info("SEARCH_TEST station selection=true search=true");

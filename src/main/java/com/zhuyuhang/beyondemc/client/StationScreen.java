@@ -26,7 +26,8 @@ public final class StationScreen extends Screen {
             FILTER={"白名单","全收","排除"},MATCH={"精确","物品 ID","标签"};
     public int x,y,w,h;
     private int side,slot,rev,net,clip,turn,age,page,source,offset,amount=64,line;
-    private boolean manager,armed,output=true,dirty,waiting,confirm;
+    private boolean manager,armed,output=true,dirty,waiting,confirm,shared;
+    private int pipeSide=-1;
     private final long session;
     private final int[] modes=new int[6];
     private CompoundTag stats=new CompoundTag();
@@ -66,6 +67,7 @@ public final class StationScreen extends Screen {
     }
     void update(CompoundTag t){
         if(t.getBoolean("close")){onClose();return;}
+        if(t.contains("pipeSide")){pipeSide=t.getInt("pipeSide");shared=t.getBoolean("shared");}
         if(t.contains("catalog")){
             if(t.getBoolean("reset")){stock.clear();known.clear();}
             var list=t.getInt("catalog")==1?stock:known;
@@ -207,13 +209,13 @@ public final class StationScreen extends Screen {
         mx=px-x;my=py-y;hits.clear();tip="";hover=ItemStack.EMPTY;
         fill(g,-x,-y,width,height,0xb0051017);
         fill(g,-1,-1,w+2,h+2,LINE);fill(g,0,0,w,h,INK);fill(g,0,0,w,23,BG);
-        label(g,"维度物流站  /  "+(net<0?"未绑定":"网络 "+net),9,8,w-195,SEA);
+        label(g,(pipeSide==side?(shared?"管站共享":"管道接入")+" · "+SIDES[side]+"面":"维度物流站")+"  /  "+(net<0?"未绑定":"网络 "+net),9,8,w-195,SEA);
         if(page==0){
             btn(g,w-184,4,46,"资源",Arrays.stream(f.channels).anyMatch(c->c.direction!=0),
                     "流体、FE 和 Mekanism 化学品",()->resources(medium));
             if(manager){
                 btn(g,w-135,4,50,"换绑",net<0,"绑定当前网络并暂停",()->action(BIND,false));
-                btn(g,w-82,4,52,armed?"运行中":"已暂停",armed,"切换整台物流站",()->action(ARM,false));
+                btn(g,w-82,4,52,armed?"运行中":"启用整站",armed,armed?"点击暂停整台物流站":"整站已暂停，点击后启用所有已配置的面",()->action(ARM,false));
             }else label(g,"只读",w-64,8,34,DIM);
         }
         btn(g,w-25,4,19,"×",false,"关闭",this::onClose);
@@ -283,7 +285,13 @@ public final class StationScreen extends Screen {
             label(g,"JEI 可直接拖入",l+7,126,102,DIM);label(g,"补到 0 持续送",l+7,145,102,AMBER);
         }
         var stat=stats.getCompound(""+side);
-        label(g,"物品 送 "+stat.getLong("out")+"/秒  收 "+stat.getLong("in")+"/秒",8,151,l-14,WHITE);
+        boolean compact=pipeSide==side && h<250;
+        if(!compact)label(g,"物品 送 "+stat.getLong("out")+"/秒  收 "+stat.getLong("in")+"/秒",8,151,l-14,WHITE);
+        if(pipeSide==side){
+            int top=compact?146:166;
+            btn(g,8,top,74,"管道设置",false,"通道、优先级、管道限速及跨网 EMC",()->action(ROUTING,false));
+            label(g,shared?"本面规则与管道共享":"管道有独立规则",87,top+4,l-90,shared?SEA:AMBER);
+        }
         label(g,"面限速",8,h-60,46,DIM);label(g,"脉冲",112,h-60,37,DIM);
         if(!manager){
             label(g,""+f.rate,55,h-60,46,WHITE);label(g,""+f.batch,152,h-60,44,WHITE);
@@ -305,7 +313,9 @@ public final class StationScreen extends Screen {
             btn(g,w-69,t,62,dirty?"保存 *":"保存",true,"保存当前面",this::save);
         }
         String message=note.isEmpty()?(stat.contains("why")?stat.getString("why"):"等待")+" · 限速 0 跟随服务器，补到 0 持续送":note;
-        label(g,message,9,h-18,w-17,note.isEmpty()?DIM:AMBER);
+        if(!armed && manager && (note.isEmpty() || note.equals("已保存此面") || note.equals("已暂停")))
+            message=(note.equals("已保存此面")?"已保存 · ":"")+"整站已暂停，确认各面后点击右上角「启用整站」";
+        label(g,message,9,h-18,w-17,note.isEmpty() && armed?DIM:AMBER);
     }
 
     private static final String[] MEDIA={"流体","能量 FE","化学品"};
@@ -374,7 +384,7 @@ public final class StationScreen extends Screen {
         }
         var row=stats.getCompound(""+side);
         label(g,"送 "+row.getLong("sent"+medium)+"    收 "+row.getLong("received"+medium)+" "+unit+"/秒",9,161,w-18,SEA);
-        String why=!armed?"整站暂停":row.getString("why").equals("等待回库")?"等待回库":row.getString("why"+medium);
+        String why=!armed?"整站暂停，请返回物品页启用整站":row.getString("why").equals("等待回库")?"等待回库":row.getString("why"+medium);
         label(g,note.isEmpty()?why:note,9,177,w-18,AMBER);
         btn(g,8,h-28,80,"返回物品",false,"保留当前面未保存的改动",this::back);
         if(manager)btn(g,w-105,h-28,96,dirty?"保存此面 *":"保存此面",true,"同时保存物品与资源配置",this::save);

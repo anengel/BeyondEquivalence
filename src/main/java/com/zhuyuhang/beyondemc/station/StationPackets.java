@@ -19,7 +19,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 public final class StationPackets {
-    public static final int POLL=0,VIEW=1,SAVE=2,ARM=3,BIND=4,COPY=5,PASTE=6,SUPPLY=7,CATALOG=8;
+    public static final int POLL=0,VIEW=1,SAVE=2,ARM=3,BIND=4,COPY=5,PASTE=6,SUPPLY=7,CATALOG=8,ROUTING=9;
     public record Request(CompoundTag t) implements CustomPacketPayload {
         static final Type<Request> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("beyondemc","station_request"));
         static final StreamCodec<RegistryFriendlyByteBuf,Request> CODEC=ByteBufCodecs.COMPOUND_TAG.map(Request::new,Request::t).cast();
@@ -30,7 +30,7 @@ public final class StationPackets {
         static final StreamCodec<RegistryFriendlyByteBuf,Reply> CODEC=ByteBufCodecs.COMPOUND_TAG.map(Reply::new,Reply::t).cast();
         public Type<Reply> type(){return TYPE;}
     }
-    private record Session(long id,WeakReference<StationEntity> ref){}
+    private record Session(long id,WeakReference<StationEntity> ref,WeakReference<PipeEntity.Port> link){}
     private static final Map<ServerPlayer,Session> sessions=new WeakHashMap<>();
     private static final Map<ServerPlayer,CompoundTag> clips=new WeakHashMap<>();
     private static final Map<ServerPlayer,Integer> catalogueTicks=new WeakHashMap<>();
@@ -50,11 +50,21 @@ public final class StationPackets {
         return n!=null && ExchangeService.canAccess(p,n)?n:null;
     }
     static void open(ServerPlayer p,StationEntity be,Direction side){
+        open(p,be,side,null);
+    }
+    static void openLinked(ServerPlayer p,PipeEntity.Port port){
+        open(p,port.station(),port.side.getOpposite(),port);
+    }
+    private static void open(ServerPlayer p,StationEntity be,Direction side,PipeEntity.Port link){
         var net=access(p,be);
         if(p.isSpectator() || net==null){p.displayClientMessage(Component.literal("请先加入对应的维度网络"),true);return;}
-        var s=new Session(p.getRandom().nextLong(),new WeakReference<>(be));
+        var s=new Session(p.getRandom().nextLong(),new WeakReference<>(be),link==null?null:new WeakReference<>(link));
         sessions.put(p,s);
         var msg=view(p,be,net,s.id,side.ordinal(),true);
+        if(link!=null){
+            msg.putInt("pipeSide",side.ordinal());
+            msg.putBoolean("shared",link.shared);
+        }
         msg.putBoolean("open",true);
         send(p,msg);
     }
@@ -81,6 +91,11 @@ public final class StationPackets {
         var be=s.ref.get();
         var net=be==null || be.isRemoved() || p.isSpectator() || be.getLevel()!=p.level()
                 || !be.getBlockPos().closerToCenterThan(p.position(),8)?null:access(p,be);
+        var link=s.link==null?null:s.link.get();
+        if(net!=null && s.link!=null){
+            var w=PipeWorld.get(p.serverLevel());w.rebuild(p.serverLevel());
+            if(link==null || link.station()!=be || !PipePackets.linked(p,w.groups.get(link.pipe),link))net=null;
+        }
         if(net==null){
             sessions.remove(p);
             var end=new CompoundTag();end.putLong("session",s.id);end.putBoolean("close",true);send(p,end);
@@ -88,6 +103,10 @@ public final class StationPackets {
         }
         int op=t.getInt("op"),side=t.getInt("side");
         if(side<0 || side>=6)return;
+        if(op==ROUTING){
+            if(link!=null)PipePackets.open(p,link.pipe,link.side,true);
+            return;
+        }
         String note="";
         boolean full=op==VIEW;
         try{

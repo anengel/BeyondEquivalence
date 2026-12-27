@@ -78,17 +78,23 @@ public final class PipeBlock extends Block implements EntityBlock {
             }
         }
     }
+    // The exposed side of an arm is usually perpendicular to its axis.
+    // Use the same 6/16-wide core as getShape, not the face normal.
+    static Direction hitArm(BlockPos pos,BlockHitResult hit){
+        var v=hit.getLocation().subtract(pos.getCenter());
+        return Math.max(Math.abs(v.x),Math.max(Math.abs(v.y),Math.abs(v.z)))>3.0/16+1e-6
+                ?Direction.getNearest(v.x,v.y,v.z):null;
+    }
     @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player player,BlockHitResult hit){
-        if(player instanceof ServerPlayer p && level.getBlockEntity(pos) instanceof PipeEntity e)PipePackets.open(p,e);
+        if(player instanceof ServerPlayer p && level.getBlockEntity(pos) instanceof PipeEntity e)
+            PipePackets.open(p,e,hitArm(pos,hit),false);
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
     @Override protected ItemInteractionResult useItemOn(ItemStack stack,BlockState state,Level level,BlockPos pos,Player player,InteractionHand hand,BlockHitResult hit){
         if(stack.is(this.asItem()))return ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION;
         if(!stack.is(TOOLS) && !stack.is(Station.WRENCH.get()))return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         if(player instanceof ServerPlayer p && level.getBlockEntity(pos) instanceof PipeEntity e && !p.isSpectator()){
-            var v=hit.getLocation().subtract(pos.getCenter());
-            Direction d=Math.max(Math.abs(v.x),Math.max(Math.abs(v.y),Math.abs(v.z)))>.19?
-                    Direction.getNearest(v.x,v.y,v.z):hit.getDirection();
+            Direction d=Objects.requireNonNullElse(hitArm(pos,hit),hit.getDirection());
             String note=wrench(p,e,d);
             p.displayClientMessage(Component.literal(note),true);
         }

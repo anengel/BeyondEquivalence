@@ -57,9 +57,11 @@ Craft the station with a Beyond Dimensions network interface above a comparator,
 
 **Remote chest.** Craft 16 pipes with redstone dust in the center, glass above and below, and iron ingots on the left and right. A wrench uses two ingots with a gap between them and a stick directly below that gap.
 
-1. Switch the station face to pipe access (管道取放), keep the hopper sample and save. Link the station and chest. Right-click any pipe with an empty hand. Identify both ports by coordinates.
-2. Select items, set the station port to extract (抽取), whitelist hoppers and set the source floor to 0. Set the chest port to insert (送入) and configure hoppers below 4 up to 8. Use the same color at both ends, leave redstone on always and confirm each port. New ports start closed.
+1. Set the station face to output with pipe access (管道取放), keep the hopper sample, save and enable the station. Link the station and chest. In 0.9.1, right-click the arm touching a device to edit that port. Click the center or an arm between pipes for the line overview. A gray collar marks a closed port.
+2. New station connections share the adjacent station face when the builder can manage both the line and the network. Station output means pipe extraction. Station input means pipe insertion. Right-click the chest arm, select items, choose insert (送入), set the hopper trigger to 4 and target to 8, and save. Use the same color at both ends.
 3. Supply at least eight hoppers. Once the chest fills, remove five. The network and chest have separate targets. Sending eight from 64 leaves 56, so the network will wait until it drops below 16. Leave the network trigger blank to replenish every deficit.
+
+**Existing lines** keep their previous settings. Click the station arm, choose Share (共享) and confirm to use the station face for direction, filters and redstone across all four resource types. Pipe settings (管道设置) still control color, priority, throughput and cross-network EMC. Switching back to independent mode (改独立) restores the original port rules.
 
 ![Pipe source port showing the sample grid and source floor](images/pipe.png)
 
@@ -67,7 +69,9 @@ Use the wrench on a pipe arm to disconnect or on the center face to reconnect. R
 
 ![Water output on the station resource tab](images/resources.png)
 
-**Add water, FE and oxygen.** Connect a compatible machine. On the station face, open resources (资源), select output and pipe access for each resource and save the face. Use `minecraft:water` for water and `mekanism:oxygen` with Mekanism installed. FE uses one direction per face. Configure matching extraction and insertion colors per resource on the pipe. The network needs actual supplies of these resources.
+**Add water, FE and oxygen.** Connect a compatible machine. On the station face, open resources (资源), select output and pipe access for each resource and save the face. Use `minecraft:water` for water and `mekanism:oxygen` with Mekanism installed. FE uses one direction per face. A shared port follows the station. Set the machine port to insert on the matching color. The network needs actual supplies of these resources.
+
+**Simulation Chamber out of power?** Check that the station is running. Saving a face leaves a paused station paused. Set the chamber port to FE insertion. Check for other destinations on that color, including network interfaces used only to supply items. You can turn off FE separately on those ports.
 
 Default per-tick pipe source limits are 1,024 items, 16,000 mB, 1,000,000 FE and 16,000 chemical units. Actual transfer depends on endpoints and scheduling limits. A line limit of zero follows eight times the fastest eligible source for that resource, capped at 2.1 billion.
 

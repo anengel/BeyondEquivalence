@@ -139,4 +139,25 @@ public final class StationScreenTest {
         screen.c.rules[0][0].keep=100;
         screen.resize(mc,screen.width,screen.height);
     }
+    public static void port(Minecraft mc,boolean shared){
+        var s=(PipeScreen)mc.screen;
+        var registry=net.minecraft.core.RegistryAccess.EMPTY;
+        var msg=new net.minecraft.nbt.CompoundTag();
+        var r=new net.minecraft.nbt.CompoundTag();
+        var rows=new net.minecraft.nbt.ListTag();rows.add(r);
+        msg.put("ends",rows);msg.putBoolean("open",true);
+        msg.putInt("count",64);msg.putInt("start",53);msg.putInt("idx",53);
+        var c=new com.zhuyuhang.beyondemc.station.PipeConfig(2);
+        if(shared){
+            r.putBoolean("station",true);r.putBoolean("shared",true);r.putBoolean("near",true);
+            r.putString("device","beyondemc:station");r.putInt("side",3);
+        }else{
+            c.mode=2;r.putString("device","hostilenetworks:sim_chamber");r.putInt("side",4);
+            msg.putString("powerHint","供电站 1, 240, 7 已暂停，需在站内启用");
+        }
+        msg.putInt("kind",2);msg.put("cfg",c.save(registry));
+        s.update(msg,registry);
+        if(s.c.kind!=2 || !s.targets().isEmpty() || !shared && s.c.rules[1][0]==null)
+            throw new AssertionError("direct FE editor");
+    }
 }

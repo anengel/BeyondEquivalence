@@ -75,6 +75,13 @@ public final class StationEntity extends BlockEntity {
             boolean powered=states[i].powered;
             states[i]=new State();
             states[i].powered=powered;
+            if(level instanceof net.minecraft.server.level.ServerLevel server){
+                var neighbor=worldPosition.relative(SIDES[i]);
+                if(server.hasChunkAt(neighbor) && server.getBlockEntity(neighbor) instanceof PipeEntity pipe){
+                    var port=pipe.ports.get(SIDES[i].getOpposite());
+                    if(port!=null && port.shared && pipe.graph!=null)pipe.graph.dirty=true;
+                }
+            }
         }
         setChanged();
         if(level!=null){

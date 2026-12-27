@@ -108,7 +108,7 @@ public class BeyondEmc {
     }
 
     private void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("8");
+        var registrar = event.registrar("9");
         if (net.neoforged.fml.ModList.get().isLoaded("curios"))
             com.zhuyuhang.beyondemc.chain.ChainPackets.register(registrar);
         com.zhuyuhang.beyondemc.station.PipePackets.register(registrar);

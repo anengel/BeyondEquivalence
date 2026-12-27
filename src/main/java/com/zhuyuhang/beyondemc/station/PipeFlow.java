@@ -73,6 +73,7 @@ final class PipeFlow {
             if(p.paused)continue;
             if(!l.hasChunkAt(p.pos)){p.pipe.graph.dirty=true;return;}
             if(l.getBlockEntity(p.pos)!=p.seen || p.station()!=null && p.station().network!=p.net){p.pause();return;}
+            if(p.shared)continue; // station owns its redstone input and pulse budget
             boolean signal=false;
             for(var c:p.config)if(c.mode!=0 && c.signal!=0){signal=l.hasNeighborSignal(p.pipe.getBlockPos());break;}
             if(signal!=p.powered){
@@ -92,7 +93,7 @@ final class PipeFlow {
         var p=a.port;int k=a.kind;
         a.remaining-=n;
         if(source)p.sent[k]+=n;else p.received[k]+=n;
-        if(a.config.signal==3){p.pulse[k]-=n;p.pipe.setChanged();}
+        if(!p.shared && a.config.signal==3){p.pulse[k]-=n;p.pipe.setChanged();}
     }
     private boolean schedule(ServerLevel l,PipeWorld.Group g,int k){
         var sources=new ArrayList<PipeAccess>();var targets=new ArrayList<PipeAccess>();
@@ -100,12 +101,14 @@ final class PipeFlow {
         int fastest=0;
         for(var p:g.ends){
             var c=p.config[k];
-            if(c.mode==0 || p.paused || c.signal==1 && !p.powered || c.signal==2 && p.powered
-                    || c.signal==3 && p.pulse[k]<=0)continue;
+            int mode=p.mode(k);
+            if(mode==0 || p.paused)continue;
+            if(!p.shared && (c.signal==1 && !p.powered || c.signal==2 && p.powered
+                    || c.signal==3 && p.pulse[k]<=0))continue;
             var a=new PipeAccess(l,p,k,cap);
             if(a.slots==0)continue;
-            if((c.mode&1)!=0 && p.pending.isEmpty()){sources.add(a);fastest=Math.max(fastest,c.rate);}
-            if((c.mode&2)!=0)targets.add(a);
+            if((mode&1)!=0 && p.pending.isEmpty()){sources.add(a);fastest=Math.max(fastest,a.rate);}
+            if((mode&2)!=0)targets.add(a);
         }
         if(sources.isEmpty() || targets.isEmpty())return false;
         int limit=Math.min(cap,g.line.rates[k]>0?g.line.rates[k]:(int)Math.min(PipeConfig.MAX,8L*fastest));
@@ -133,7 +136,7 @@ final class PipeFlow {
                 }
                 var row=a.at(slot);
                 if(row==null || row.amount()<=0)continue;
-                var key=row.key();var source=a.config.match(0,key);
+                var key=row.key();var source=a.rule(0,key);
                 if(source==null)continue;
                 int want=Math.min(limit,a.remaining);
                 if(source.keep>0 && !(a.station!=null && k==0)){
@@ -145,10 +148,10 @@ final class PipeFlow {
                     var b=list.get(j);
                     if(--operations<0)break;
                     if(b.remaining<=0)continue;
-                    var dest=b.config.match(1,key);
-                    if(dest==null || b.config.mode==3 && b.config.match(0,key)!=null)continue;
+                    var dest=b.rule(1,key);
+                    if(dest==null)continue;
                     int n=Math.min(want,b.remaining);
-                    if(g.line.route==0 && list.size()>1)n=Math.min(n,Math.max(1,(int)(((long)a.config.rate+list.size()-1)/list.size())));
+                    if(g.line.route==0 && list.size()>1)n=Math.min(n,Math.max(1,(int)(((long)a.rate+list.size()-1)/list.size())));
                     long count=0;
                     if(dest.target>0){
                         count=b.stock(dest,key);

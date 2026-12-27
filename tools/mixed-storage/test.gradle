@@ -18,6 +18,8 @@ allprojects {
             if(providers.gradleProperty('pipeTest').isPresent()){
                 sourceSets.main.java.srcDir('tools/mixed-storage/media')
                 neoForge.runs.server.systemProperty('mixed.pipe','true')
+                def hnn = System.getenv('BEYONDEMC_HNN')
+                if (hnn) dependencies.add('runtimeOnly', files(file(hnn).readLines().findAll { it }))
             }
             def mods = System.getenv('BEYONDEMC_LOGISTICS')
             if (mods) {

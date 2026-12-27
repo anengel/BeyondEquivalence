@@ -19,7 +19,7 @@ public final class PipeEntity extends BlockEntity {
     int cuts;
     final Map<Direction,Port> ports=new EnumMap<>(Direction.class);
     public final int[] rings=new int[24];
-    public int flow;
+    public int flow,sockets;
     long lastFlow=-100;
     int lastMask;
     PipeWorld graph;
@@ -46,21 +46,24 @@ public final class PipeEntity extends BlockEntity {
         setChanged();
         if(graph!=null)graph.dirty=true;
     }
-    void visuals(int arms){
+    void visuals(int arms,int sockets){
         var state=getBlockState();
         for(var d:StationEntity.SIDES)state=state.setValue(PipeBlock.ARMS[d.ordinal()],(arms&(1<<d.ordinal()))!=0);
         if(state!=getBlockState())level.setBlock(worldPosition,state,2);
         int[] next=new int[24];
-        for(var p:ports.values())if(!p.paused && !cut(p.side))for(var c:p.config)
-            next[p.side.ordinal()*4+c.kind]=c.mode==0?0:(c.color<<2)|c.mode;
-        if(!Arrays.equals(rings,next)){
+        for(var p:ports.values())if(!p.paused && (sockets & (1<<p.side.ordinal()))!=0)for(var c:p.config){
+            int mode=p.mode(c.kind);
+            next[p.side.ordinal()*4+c.kind]=mode==0?0:(c.color<<2)|mode;
+        }
+        if(this.sockets!=sockets || !Arrays.equals(rings,next)){
+            this.sockets=sockets;
             System.arraycopy(next,0,rings,0,24);
             sync();
         }
     }
     void sync(){level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),2);}
     @Override public CompoundTag getUpdateTag(HolderLookup.Provider a){
-        var t=new CompoundTag();t.putIntArray("rings",rings);t.putInt("flow",flow);return t;
+        var t=new CompoundTag();t.putIntArray("rings",rings);t.putInt("flow",flow);t.putInt("sockets",sockets);return t;
     }
     @Override public ClientboundBlockEntityDataPacket getUpdatePacket(){return ClientboundBlockEntityDataPacket.create(this);}
     @Override protected void saveAdditional(CompoundTag t,HolderLookup.Provider a){
@@ -74,7 +77,7 @@ public final class PipeEntity extends BlockEntity {
         if(t.contains("rings")){
             int[] data=t.getIntArray("rings");
             if(data.length==24)System.arraycopy(data,0,rings,0,24);
-            flow=t.getInt("flow");return;
+            flow=t.getInt("flow");sockets=t.getInt("sockets");return;
         }
         line=t.hasUUID("line")?t.getUUID("line"):null;
         cuts=t.getInt("cuts");ports.clear();
@@ -90,7 +93,7 @@ public final class PipeEntity extends BlockEntity {
         final PipeConfig[] config=new PipeConfig[4];
         final int[] cursor=new int[4],dest=new int[4],pulse=new int[4];
         final long[] sent=new long[4],received=new long[4],lastOut=new long[4],lastIn=new long[4];
-        boolean powered,paused;
+        boolean powered,paused,shared;
         UUID editor;
         String device="";
         int net=-1;
@@ -102,7 +105,33 @@ public final class PipeEntity extends BlockEntity {
             for(int i=0;i<4;i++)config[i]=new PipeConfig(i);
         }
         StationEntity station(){return seen instanceof StationEntity s?s:null;}
-        boolean active(){for(var c:config)if(c.mode!=0)return true;return false;}
+        Face face(){return station().faces[side.getOpposite().ordinal()];}
+        // A shared port is an authorized link, including while its station is off.
+        // Never fall back to dormant manual filters on replacement or rebind.
+        boolean active(){if(shared)return true;for(var c:config)if(c.mode!=0)return true;return false;}
+        int mode(int k){
+            if(!shared)return config[k].mode;
+            if(station()==null || !station().armed || station().network!=net)return 0;
+            return stationMode(k);
+        }
+        int stationMode(int k){
+            var f=face();
+            if(k==0)return (f.connection&Face.PIPE)!=0?f.direction:0;
+            var ch=f.channels[k-1];
+            return (ch.connection&Face.PIPE)!=0?ch.direction:0;
+        }
+        int rate(int k){
+            int cap=config[k].rate;
+            if(!shared || station()==null)return cap;
+            var f=face();
+            int limit=k==0?f.rate:f.channels[k-1].rate;
+            return limit==0?cap:Math.min(cap,limit);
+        }
+        void confirm(UUID who,boolean share,String currentDevice){
+            shared=share;editor=who;device=currentDevice;
+            net=station()==null?-1:station().network;
+            paused=false;Arrays.fill(pulse,0);pipe.changed();
+        }
         void pause(){if(!paused && active()){paused=true;pipe.changed();}}
         void hold(int k,IStackKey<?> key,int n){
             if(n<=0)return;
@@ -124,6 +153,7 @@ public final class PipeEntity extends BlockEntity {
         CompoundTag save(HolderLookup.Provider a){
             var t=new CompoundTag();
             t.putString("device",device);t.putInt("net",net);t.putBoolean("pause",paused);
+            t.putBoolean("shared",shared);
             if(editor!=null)t.putUUID("editor",editor);
             t.putBoolean("power",powered);t.putIntArray("pulse",pulse);
             for(var c:config){
@@ -137,6 +167,7 @@ public final class PipeEntity extends BlockEntity {
         }
         void read(CompoundTag t,HolderLookup.Provider a){
             device=t.getString("device");net=t.getInt("net");paused=t.getBoolean("pause");
+            shared=t.getBoolean("shared");
             editor=t.hasUUID("editor")?t.getUUID("editor"):null;powered=t.getBoolean("power");
             if(t.getIntArray("pulse").length==4)System.arraycopy(t.getIntArray("pulse"),0,pulse,0,4);
             pending=ItemStack.parseOptional(a,t.getCompound("pending"));pendingKind=t.getInt("kind");

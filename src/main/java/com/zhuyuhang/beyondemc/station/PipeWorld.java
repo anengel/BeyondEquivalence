@@ -65,6 +65,10 @@ final class PipeWorld extends SavedData {
         final Set<Integer> networks=new HashSet<>();
         final PipeFlow flow=new PipeFlow();
         Group(Line line){this.line=line;}
+        Port end(PipeEntity pipe,Direction arm){
+            var port=arm==null?null:pipe.ports.get(arm);
+            return port!=null && ends.contains(port)?port:null;
+        }
         boolean permits(UUID who){return line.allows(who) && networks.stream().allMatch(id->admin(who,id));}
         boolean safe(){
             for(var p:ends)if(!p.paused && p.active()){
@@ -89,6 +93,23 @@ final class PipeWorld extends SavedData {
             e.line=UUID.randomUUID();lines.put(e.line,new Line(e.line,who));setDirty();
         }
         e.changed();
+        for(var d:StationEntity.SIDES){
+            var pos=e.getBlockPos().relative(d);
+            if(!e.cut(d) && l.hasChunkAt(pos) && l.getBlockEntity(pos) instanceof StationEntity)
+                connectNew(l,e,d,who);
+        }
+    }
+    // Placement is the authorization event. A graph rebuild, chunk load, click
+    // or replacement must never grant a pre-existing pipe access to a station.
+    void connectNew(ServerLevel level,PipeEntity pipe,Direction arm,UUID who){
+        if(pipe.cut(arm))return;
+        var previous=pipe.ports.get(arm);
+        if(previous!=null && (previous.editor!=null || previous.active() || previous.paused || !previous.pending.isEmpty()))return;
+        dirty=true;rebuild(level);
+        var g=groups.get(pipe);
+        var port=g==null?null:g.end(pipe,arm);
+        if(port==null || port.station()==null || !g.permits(who) || !admin(who,port.station().network))return;
+        port.confirm(who,true,port.device);
     }
     static String device(ServerLevel l,BlockPos pos){
         return BuiltInRegistries.BLOCK.getKey(l.getBlockState(pos).getBlock()).toString();
@@ -102,7 +123,7 @@ final class PipeWorld extends SavedData {
             var g=new Group(line);loaded.add(g);g.pipes.add(node);groups.put(node,g);
             for(int i=0;i<g.pipes.size();i++){
                 var pipe=g.pipes.get(i);
-                int arms=0;
+                int arms=0,sockets=0;
                 for(var d:StationEntity.SIDES){
                     if(pipe.cut(d))continue;
                     var pos=pipe.getBlockPos().relative(d);
@@ -134,11 +155,11 @@ final class PipeWorld extends SavedData {
                     if(!device.equals(p.device) || id!=p.net || p.seen!=null && p.seen!=be)p.pause();
                     p.seen=be;
                     if(!p.active()){p.device=device;p.net=id;}
-                    arms|=1<<d.ordinal();g.ends.add(p);
+                    arms|=1<<d.ordinal();sockets|=1<<d.ordinal();g.ends.add(p);
                     if(!p.paused && p.active() && id>=0)g.networks.add(id);
                 }
                 if(pipe.flow!=0){pipe.flow=pipe.lastMask=0;pipe.sync();}
-                pipe.visuals(arms);
+                pipe.visuals(arms,sockets);
             }
             g.ends.sort(Comparator.comparing((Port p)->p.pos).thenComparing(p->p.side));
         }

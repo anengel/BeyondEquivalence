@@ -26,10 +26,11 @@ public final class PipeScreen extends Screen {
     private final long id;
     private long rev;
     private int age,page,idx,kind,side,slot,start,route,rate,offset,mx,my;
-    private boolean lights;
+    private boolean lights,direct,confirmShare;
+    private CompoundTag saved;
     private String deviceLabel(){return device.isEmpty()?"设备端口":device;}
     private String name="",note="",query="",device="",tip="";
-    private CompoundTag data=new CompoundTag();
+    private CompoundTag data=new CompoundTag(),port=new CompoundTag();
     PipeConfig c=new PipeConfig(0);
     private final Set<Integer> marked=new LinkedHashSet<>();
     private record Hit(int l,int t,int width,int height,Runnable action){}
@@ -41,16 +42,23 @@ public final class PipeScreen extends Screen {
         var mc=Minecraft.getInstance();
         if(mc.player==null)return;
         if(t.getBoolean("open"))mc.setScreen(new PipeScreen(t.getLong("id")));
-        if(mc.screen instanceof PipeScreen s && s.id==t.getLong("id"))s.update(t);
+        if(mc.screen instanceof PipeScreen s && s.id==t.getLong("id"))s.update(t,mc.player.registryAccess());
     }
-    private void update(CompoundTag t){
+    void update(CompoundTag t,net.minecraft.core.HolderLookup.Provider registry){
         if(t.getBoolean("close")){onClose();return;}
+        if(page!=0 && t.getInt("op")==POLL && !t.getBoolean("open"))return;
         if(rev!=t.getLong("rev"))marked.clear();
         data=t;rev=t.getLong("rev");start=t.getInt("start");
         if(t.contains("cfg")){
-            idx=t.getInt("idx");kind=t.getInt("kind");slot=side=0;
-            c=PipeConfig.read(kind,t.getCompound("cfg"),minecraft.player.registryAccess());
-            device=row(idx-start).getString("device");go(1);
+            if(t.getBoolean("open"))direct=true;
+            idx=t.getInt("idx");kind=t.getInt("kind");slot=0;confirmShare=false;
+            c=PipeConfig.read(kind,t.getCompound("cfg"),registry);
+            side=c.mode==2?1:0;
+            port=row(idx-start);
+            String id=port.getString("device");
+            device=SIDES[port.getInt("side")^1]+"面 · "+id.substring(id.indexOf(':')+1)+" "+BlockPos.of(port.getLong("pos")).toShortString();
+            go(1);
+            saved=snapshot(registry);
         }else if(t.getInt("op")!=POLL){
             if(t.getBoolean("ok") || t.getInt("op")==VIEW)go(0);
             else if(t.getString("note").contains("管线已变化"))go(0);
@@ -59,9 +67,25 @@ public final class PipeScreen extends Screen {
         if(t.getInt("op")==PASTE && t.getBoolean("ok"))marked.clear();
     }
     CompoundTag row(int i){return data.getList("ends",10).getCompound(i);}
-    private void request(int op){
+    private boolean shared(){return port.getBoolean("shared");}
+    private CompoundTag snapshot(net.minecraft.core.HolderLookup.Provider registry){
+        var t=c.save(registry);
+        // An empty FE limit field is not an edit.
+        if(c.kind==2)t.getList("rules",10).removeIf(v->{
+            var r=(CompoundTag)v;
+            return r.getInt("keep")==0 && r.getInt("target")==0 && r.getInt("low")==0;
+        });
+        return t;
+    }
+    private boolean clean(){
+        if(saved==null || saved.equals(snapshot(minecraft.player.registryAccess())))return true;
+        note="请先保存当前设置，或返回整线放弃修改";return false;
+    }
+    private void request(int op){request(op,kind);}
+    private void request(int op,int medium){
         var t=new CompoundTag();
-        t.putLong("id",id);t.putLong("rev",rev);t.putInt("idx",idx);t.putInt("kind",kind);t.putInt("start",start);t.putInt("op",op);
+        t.putLong("id",id);t.putLong("rev",rev);t.putInt("idx",idx);t.putInt("kind",medium);t.putInt("start",start);t.putInt("op",op);
+        if(op==SHARE)t.putBoolean("shared",!shared());
         if(op==SAVE){
             if(c.rate<1){note="速率不能为 0";return;}
             var cfg=c.save(minecraft.player.registryAccess());
@@ -81,7 +105,7 @@ public final class PipeScreen extends Screen {
         w=Math.min(430,width-(ModList.get().isLoaded("jei") && width>415?100:8));
         h=Math.min(268,height-6);x=(width-w)/2;y=(height-h)/2;fields();
     }
-    void go(int n){if(n==1)kind=c.kind;page=n;note="";fields();}
+    void go(int n){if(n==1)kind=c.kind;if(n==0)direct=false;page=n;note="";confirmShare=false;fields();}
     private void box(int l,int top,int len,String value,boolean number,Consumer<String> set){
         var box=new EditBox(font,x+l,y+top,len,15,Component.empty());
         box.setMaxLength(number?10:140);
@@ -103,8 +127,9 @@ public final class PipeScreen extends Screen {
             if(data.getBoolean("owner"))box(10,139,w-20,name,false,s->name=s);
         }
         if(page!=1)return;
-        if(c.mode!=2 || c.signal==3)number(55,52,86,c.rate,n->c.rate=n);
+        if(shared() || c.mode!=2 || c.signal==3)number(55,52,86,c.rate,n->c.rate=n);
         number(189,52,36,c.priority,n->c.priority=Math.min(99,n));
+        if(shared())return;
         if(kind==2 && current()==null)c.rules[side][0]=new Entry();
         var e=current();if(e==null)return;
         if(side==0)number(62,170,90,e.keep,n->e.keep=n);
@@ -132,7 +157,7 @@ public final class PipeScreen extends Screen {
         String title=switch(page){case 1->MEDIA[kind]+"  /  "+deviceLabel();case 2->"样品库   搜索名称、注册名、@模组";
             case 3->"整线设置  /  "+MEDIA[kind];case 4->"批量粘贴预览";default->"维度物流管   "+data.getInt("size")+" 管段   "+data.getInt("count")+" 端口";};
         label(g,title,9,8,w-114,SEA);
-        button(g,w-51,4,44,page==0?"关闭":"返回",false,this::back);
+        button(g,w-51,4,44,page==0?"关闭":page==1?"整线":"返回",false,()->{if(page==1)go(0);else back();});
         if(page==0)overview(g);
         if(page==1)edit(g);
         if(page==2)picker(g);
@@ -142,8 +167,8 @@ public final class PipeScreen extends Screen {
         super.render(g,px,py,delta);
         if(!tip.isEmpty())g.renderTooltip(font,Component.literal(tip),px,py);
     }
-    private void back(){if(page==0)onClose();else go(page==2?1:0);}
-    private int rows(){return (h-104)/19;}
+    private void back(){if(page==0 || page==1 && direct)onClose();else go(page==2?1:0);}
+    private int rows(){return Math.max(1,(h-104)/19);}
     private void scroll(int n){start=Math.clamp(start+n,0,Math.max(0,data.getInt("count")-rows()));request(POLL);}
     private void overview(GuiGraphics g){
         button(g,w-105,4,50,"整线设置",false,()->{
@@ -154,7 +179,7 @@ public final class PipeScreen extends Screen {
         label(g,"设备 · 坐标 · 机器接入面",30,50,w-155,DIM);
         label(g,"每秒抽取 / 送入",w-118,50,110,DIM);
         for(int j=0;j<Math.min(rows(),data.getList("ends",10).size());j++){
-            int i=j+start,t=63+j*19;var r=row(j);var pos=BlockPos.of(r.getLong("pos"));
+            int i=j+data.getInt("start"),t=63+j*19;var r=row(j);var pos=BlockPos.of(r.getLong("pos"));
             String dev=r.getString("device");
             button(g,7,t,17,marked.contains(i)?"✓":"+",marked.contains(i),()->{
                 if(!marked.remove(i)){
@@ -162,11 +187,12 @@ public final class PipeScreen extends Screen {
                     marked.add(i);
                 }
             });
-            String desc=dev.substring(dev.indexOf(':')+1)+" "+pos.toShortString()+" "+SIDES[r.getInt("side")^1];
-            button(g,27,t,w-151,desc,r.getInt("mode"+kind)!=0,()->{idx=i;request(VIEW);});
+            String desc=(r.getBoolean("shared")?"共享站":dev.substring(dev.indexOf(':')+1))+" "+pos.toShortString()+" "+SIDES[r.getInt("side")^1];
+            button(g,27,t,w-151,desc,r.getInt("mode"+kind)!=0,()->{idx=i;start=data.getInt("start");request(VIEW);});
             String status=r.getBoolean("pause")?"已更换 · 请确认":r.contains("pending")?"待退 "+MEDIA[r.getInt("kind")]+r.getLong("pending"):
+                    r.getBoolean("station") && !r.getBoolean("armed")?"整站暂停":
                     r.getInt("mode"+kind)==0?"已关闭":r.getLongArray("out")[kind]+" / "+r.getLongArray("in")[kind];
-            label(g,status,w-119,t+4,115,r.getBoolean("pause") || r.contains("pending")?AMBER:WHITE);
+            label(g,status,w-119,t+4,115,r.getBoolean("pause") || r.contains("pending") || status.equals("整站暂停")?AMBER:WHITE);
         }
         button(g,7,h-37,37,"上页",false,()->scroll(-rows()));
         button(g,47,h-37,37,"下页",false,()->scroll(rows()));
@@ -193,14 +219,51 @@ public final class PipeScreen extends Screen {
         label(g,"保留设备绑定和管线权限，重置脉冲。",9,148,w-18,DIM);
         button(g,9,172,128,"确认覆盖并启用",true,()->request(PASTE));
     }
+    private void channels(GuiGraphics g){
+        int left=187,col=(w-left-5)/2;
+        for(int i=0;i<(ResourceChannel.MEK?4:3);i++){
+            int k=i;
+            button(g,left+i%2*col,94+i/2*19,col-3,MEDIA[k],kind==k,()->{
+                if(kind!=k && clean())request(VIEW,k);
+            });
+        }
+        if(!port.getBoolean("station"))return;
+        if(port.getBoolean("near") && !port.getBoolean("pause"))
+            button(g,left,132,col-3,"站设置",true,()->{if(clean())request(STATION);});
+        button(g,left+col,132,col-3,confirmShare?"再点确认":shared()?"改独立":"共享",shared(),()->{
+            if(!clean())return;
+            if(confirmShare){request(SHARE);confirmShare=false;return;}
+            confirmShare=true;
+            note=shared()?"将恢复原管道的独立方向、红石和过滤规则":"四类资源将改用站面方向、红石和过滤，保留管道通道与限速";
+        });
+    }
     private void edit(GuiGraphics g){
-        button(g,w-106,4,50,"复制",false,()->request(COPY));
-        button(g,7,29,60,MODE[c.mode],c.mode!=0,()->{c.mode=(c.mode+1)%(kind==2?3:4);fields();});
+        if(!shared())button(g,w-106,4,50,"复制",false,()->{if(clean())request(COPY);});
+        if(shared())label(g,"共享站面",9,33,60,SEA);
+        else button(g,7,29,60,MODE[c.mode],c.mode!=0,()->{
+            c.mode=(c.mode+1)%(kind==2?3:4);side=c.mode==2?1:0;slot=0;fields();
+        });
         button(g,70,29,71,"通道 "+COLORS[c.color],true,()->c.color=(c.color+1)%17);
-        button(g,144,29,77,POWER[c.signal],false,()->{c.signal=(c.signal+1)%4;fields();});
+        if(shared())label(g,"站控红石",149,33,72,DIM);
+        else button(g,144,29,77,POWER[c.signal],false,()->{c.signal=(c.signal+1)%4;fields();});
         button(g,w-84,29,77,"确认保存",true,()->request(SAVE));
-        label(g,c.mode==2 && c.signal!=3?"送入受整线额度限制":"每刻",10,55,130,DIM);label(g,"优先级",148,55,39,DIM);
+        label(g,!shared() && c.mode==2 && c.signal!=3?"送入受整线额度限制":"每刻",10,55,130,DIM);label(g,"优先级",148,55,39,DIM);
         if(kind==0)button(g,229,51,w-237,c.cross?"跨网可用 EMC":"跨网仅实物",c.cross,()->c.cross=!c.cross);
+        channels(g);
+        if(note.isEmpty()){
+            if(port.getBoolean("pause"))label(g,"设备变化 · 核对后确认保存",8,h-14,w-16,AMBER);
+            else if(port.getBoolean("station") && !port.getBoolean("armed"))label(g,"整站暂停 · 请到物流站启用整站",8,h-14,w-16,AMBER);
+            else if(data.contains("powerHint"))label(g,data.getString("powerHint"),8,h-14,w-16,AMBER);
+            else if(!shared())label(g,c.mode==3?"双向时抽取规则优先，请分开指定物品":"数量填 0 不限 · 触发线填 0 表示低于目标即补",8,h-14,w-16,DIM);
+        }
+        if(shared()){
+            label(g,"物流站 · 网络 "+port.getInt("net"),9,82,172,SEA);
+            label(g,"站端状态  "+MODE[port.getInt("mode"+kind)],9,103,172,WHITE);
+            label(g,"方向和筛选跟随相连的站面",9,121,172,DIM);
+            label(g,"在此设置分色、优先级和管道限速。远端库存目标在机器端设置。",9,165,w-18,DIM);
+            if(!port.getBoolean("near"))label(g,"请靠近物流站编辑站面。",9,184,w-18,AMBER);
+            return;
+        }
         for(int i=0;i<2;i++){
             int s=i;button(g,7+i*67,73,64,i==0?"抽取规则":"送入规则",side==i,()->{side=s;slot=0;fields();});
         }
@@ -212,14 +275,14 @@ public final class PipeScreen extends Screen {
                 var rect=cells.get(i);int left=rect.getX(),top=rect.getY();
                 var entry=c.rules[side][i];
                 g.fill(left,top,left+18,top+18,slot==i?HOT:INK);
+                if(rect.contains(mx+x,my+y))tip="左击选择 · 右击清空 · 支持 JEI 拖入";
                 if(entry==null)continue;
                 if(kind==0)g.renderItem(entry.sample.item,left+1,top+1);
                 else g.drawString(font,""+(i+1),left+6,top+5,SEA,false);
                 if(rect.contains(mx+x,my+y))tip=kind==0?entry.sample.item.getHoverName().getString():entry.name;
             }
-            label(g,"左击选择",187,98,w-194,DIM);label(g,"右击清空",187,113,w-194,DIM);
-            label(g,"可从 JEI 拖入",187,128,w-194,DIM);
-        }else label(g,"FE 仅支持单向 · 0 表示不限",10,115,w-20,SEA);
+            if(!port.getBoolean("station"))label(g,"支持 JEI 拖入",187,136,w-194,DIM);
+        }else label(g,"FE 仅支持单向 · 0 表示不限",10,115,171,SEA);
         var e=current();
         if(e!=null){
             String sample=kind==2?"FE":kind==0?e.sample.item.getHoverName().getString():e.name;
@@ -228,7 +291,6 @@ public final class PipeScreen extends Screen {
             if(side==1)label(g,"补到",158,174,48,WHITE);
             if(kind==0)button(g,8,189,100,"匹配 "+MATCH[e.sample.match],false,()->{e.sample.match=(e.sample.match+1)%3;fields();});
         }
-        if(note.isEmpty())label(g,c.mode==3?"双向时抽取规则优先，请分开指定物品":"数量填 0 不限 · 触发线填 0 表示低于目标即补",8,h-14,w-16,DIM);
     }
     private void openPicker(){
         choices.clear();query="";
@@ -255,13 +317,13 @@ public final class PipeScreen extends Screen {
         label(g,"匹配 "+found.size()+" 项 · 滚轮翻页 · 回车选择第一项",8,h-15,w-16,DIM);
     }
     List<Rect2i> targets(){
-        if(page!=1 || kind==2)return List.of();
+        if(page!=1 || kind==2 || shared())return List.of();
         var cells=new ArrayList<Rect2i>();
         for(int i=0;i<c.rules[side].length;i++)cells.add(new Rect2i(x+8+i%9*19,y+94+i/9*19,18,18));
         return cells;
     }
     void ghost(int cell,ItemStack stack,String id){
-        if(cell<0 || cell>=c.rules[side].length || (kind==0?stack==null || stack.isEmpty():id==null))return;
+        if(shared() || cell<0 || cell>=c.rules[side].length || (kind==0?stack==null || stack.isEmpty():id==null))return;
         var e=new Entry();
         if(kind==0)e.sample=new Face.Rule(stack);else e.name=id;
         slot=cell;c.rules[side][slot]=e;go(1);

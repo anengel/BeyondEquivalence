@@ -18,7 +18,7 @@ import static com.zhuyuhang.beyondemc.station.PipeEntity.Port;
 final class PipeAccess {
     final Port port;
     final PipeConfig config;
-    final int kind,side;
+    final int kind,side,rate;
     final StationEntity station;
     final IItemHandler items;
     final IStackHandlerWrapper<Object> media;
@@ -34,7 +34,15 @@ final class PipeAccess {
         items=k==0?l.getCapability(Capabilities.ItemHandler.BLOCK,p.pos,face):null;
         media=k!=0?(IStackHandlerWrapper<Object>)ADAPTERS[k].neighbor(l,p.pos,face):null;
         slots=items!=null?items.getSlots():media!=null?media.getSlots():0;
-        remaining=config.signal==3?Math.min(cap,p.pulse[k]):config.mode==2?cap:Math.min(cap,config.rate);
+        rate=p.rate(k);
+        remaining=p.shared?Math.min(cap,rate):config.signal==3?Math.min(cap,p.pulse[k]):config.mode==2?cap:Math.min(cap,rate);
+    }
+    PipeConfig.Entry rule(int direction,IStackKey<?> key){
+        // The station's own handler checks the exact stack and excludes its
+        // outputs on input. An extra "match all" pipe filter would block duplex.
+        if(port.shared)return PipeConfig.ANY;
+        if(direction==1 && config.mode==3 && config.match(0,key)!=null)return null;
+        return config.match(direction,key);
     }
     KeyAmount at(int i){
         if(kind==0){

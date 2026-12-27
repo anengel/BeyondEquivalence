@@ -45,6 +45,82 @@ public class PipeTest {
         level.setBlockAndUpdate(p,Blocks.BARREL.defaultBlockState());
         return (BarrelBlockEntity)level.getBlockEntity(p);
     }
+    static void hitTest(){
+        var center=POS.getCenter();
+        for(var arm:Direction.values()){
+            var normal=arm.getAxis()==Direction.Axis.Y?Direction.WEST:Direction.UP;
+            var point=center.relative(arm,0.32).relative(normal,3.0/16);
+            var hit=new net.minecraft.world.phys.BlockHitResult(point,normal,POS,false);
+            check(PipeBlock.hitArm(POS,hit)==arm,"arm "+arm);
+            hit=new net.minecraft.world.phys.BlockHitResult(center.relative(arm,3.0/16),arm,POS,false);
+            check(PipeBlock.hitArm(POS,hit)==null,"pipe core "+arm);
+        }
+        log("port picking all six arms and core PASS");
+    }
+    // Real HNN block, not MediaTest's barrel capability. The chamber faces
+    // east, the station faces north and the line has seven consecutive pipes.
+    static void chamber(){
+        if(!net.neoforged.fml.ModList.get().isLoaded("hostilenetworks"))return;
+        var block=net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(
+                net.minecraft.resources.ResourceLocation.parse("hostilenetworks:sim_chamber"));
+        var pos=new BlockPos(9,225,3);
+        level.setBlockAndUpdate(pos.west(),block.defaultBlockState());
+        var power=net.neoforged.neoforge.capabilities.Capabilities.EnergyStorage.BLOCK;
+        var sink=level.getCapability(power,pos.west(),Direction.EAST);
+        check(sink!=null && sink.receiveEnergy(128,false)==128,"chamber east FE");
+        var stationPos=pos.south(7);
+        level.setBlockAndUpdate(stationPos,Station.BLOCK.get().defaultBlockState());
+        var station=(StationEntity)level.getBlockEntity(stationPos);
+        var operator=FakePlayerFactory.get(level,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"ChamberTester"));
+        var network=DimensionsNet.createNewNetForPlayer(operator,Long.MAX_VALUE,10000);
+        network.addManager(owner);
+        station.bind(network);
+        var north=station.faces[Direction.NORTH.ordinal()];
+        north.direction=3;north.channels[ResourceChannel.ENERGY].direction=Face.SEND;station.changed();
+        var key=EnergyStackKey.INSTANCE;
+        var storage=network.getUnifiedStorage();
+        check(storage.insert(key,5000000,false).amount()==0,"energy seed");
+        var other=pos.south().west();
+        var iface=net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(
+                net.minecraft.resources.ResourceLocation.parse("beyonddimensions:net_interface"));
+        level.setBlockAndUpdate(other,iface.defaultBlockState());
+        ((com.wintercogs.beyonddimensions.common.block.entity.NetedBlockEntity)level.getBlockEntity(other)).setNetId(network.getId());
+        var e=install(pos);
+        for(int n=1;n<=6;n++)install(pos.south(n));
+        w.rebuild(level);
+        var src=w.nodes.get(pos.south(6)).ports.get(Direction.SOUTH);
+        var dest=e.ports.get(Direction.WEST);
+        var secondary=w.nodes.get(pos.south()).ports.get(Direction.WEST);
+        secondary.editor=owner;secondary.config[2].mode=2;
+        src.editor=dest.editor=owner;
+        check(src.shared && src.face()==north,"wrong shared station face");
+        check(src.mode(2)==0 && src.config[2].mode==0,"station paused");
+        dest.config[2].mode=2;
+        // FE editor serializes both rows as zero when no floor or target was set.
+        for(var p:List.of(src,dest))for(var rows:p.config[2].rules)rows[0]=new PipeConfig.Entry();
+        e.changed();run(e);
+        check(sink.getEnergyStored()==128 && storage.getStackByKey(key).amount()==5000000,"paused station");
+        var player=FakePlayerFactory.getMinecraft(level);
+        var session=new PipePackets.Session(17,new java.lang.ref.WeakReference<>(e));
+        var view=PipePackets.initial(player,session,w.groups.get(e),w,dest);
+        check(view.getInt("kind")==2 && view.getString("powerHint").contains("已暂停"),"station diagnosis");
+        station.armed=true;station.changed();
+        check(src.mode(2)==1 && src.config[2].mode==0,"live FE settings");
+        for(int i=0;i<6 && sink.getEnergyStored()==128;i++)run(e);
+        int after=sink.getEnergyStored();
+        log("HNN chamber east before=128 paused=128 enabled="+after+" network="+storage.getStackByKey(key).amount()+" interface="+secondary.received[2]);
+        check(after>128 && after-128+secondary.received[2]==5000000-storage.getStackByKey(key).amount(),"HNN station FE balance");
+        secondary.config[2].mode=0;
+        station.armed=false;station.changed();
+        var battery=barrel(pos.east());
+        var source=level.getCapability(power,battery.getBlockPos(),Direction.WEST);
+        source.receiveEnergy(50000,false);
+        var supply=port(e,Direction.EAST,0);
+        supply.config[2].mode=1;e.changed();run(e);
+        check(sink.getEnergyStored()==after+50000 && source.getEnergyStored()==0,"HNN direct FE");
+        log("HNN battery +50000 PASS");
+        supply.config[2].mode=0;e.changed();
+    }
     static void bulk(){
         var player=FakePlayerFactory.getMinecraft(level);
         var other=FakePlayerFactory.get(level,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"PipeTester"));
@@ -60,7 +136,18 @@ public class PipeTest {
         end.faces[W].direction=2;end.faces[W].in[0]=new Face.Rule(stack(IRON_INGOT,1));end.faces[W].in[0].physical=true;
         src.armed=end.armed=true;src.changed();end.changed();
         put(net,IRON_INGOT,PipeConfig.MAX);
-        var e=install(pos);var a=port(e,Direction.WEST,1);var b=port(e,Direction.EAST,2);
+        var e=install(pos);w.rebuild(level);
+        var a=e.ports.get(Direction.WEST);var b=e.ports.get(Direction.EAST);
+        check(a.shared && b.shared && a.mode(0)==1 && b.mode(0)==2,"share both stations");
+        check(a.face()==src.faces[E] && b.face()==end.faces[W],"station sides");
+        var restored=new PipeEntity.Port(e,Direction.WEST);
+        var tag=a.save(level.registryAccess());restored.read(tag,level.registryAccess());
+        check(restored.shared,"shared link NBT");
+        tag.remove("shared");restored.read(tag,level.registryAccess());
+        check(!restored.shared,"legacy links stay manual");
+        src.faces[E].connection=Face.ACTIVE;src.changed(E);run(e);
+        check(a.mode(0)==0 && count(net,IRON_INGOT)==PipeConfig.MAX,"active only");
+        src.faces[E].connection=Face.PIPE;src.changed(E);
         a.config[0].rate=b.config[0].rate=PipeConfig.MAX;
         w.rebuild(level);check(w.groups.get(e).permits(owner) && !w.groups.get(e).permits(other.getUUID()),"ACL");
         long stamp=System.nanoTime();run(e);
@@ -77,13 +164,22 @@ public class PipeTest {
         log("cross default=0 explicit=44 reserve=46");
         end.bind(net);check(b.paused,"station rebind");end.armed=true;b.net=net.getId();b.paused=false;e.changed();
         put(net,IRON_INGOT,128);a.sent[0]=0;run(e);check(a.sent[0]==0,"same net");
-        a.config[0].mode=0;e.changed();
+        src.armed=false;src.changed();e.changed();
     }
     static void routing(){
         var left=barrel(POS.west());var right=barrel(POS.east(3));
         var start=install(POS);install(POS.east());var end=install(POS.east(2));
         install(POS.south());install(POS.south().east());install(POS.south().east(2));
         var a=port(start,Direction.WEST,1);var b=port(end,Direction.EAST,2);
+        w.rebuild(level);
+        var group=w.groups.get(start);
+        check(group.end(start,Direction.WEST)==a && group.end(start,Direction.EAST)==null && group.end(start,null)==null,"end lookup");
+        check(start.sockets==1<<Direction.WEST.ordinal(),"device collar excludes pipe arms");
+        var session=new PipePackets.Session(8,new java.lang.ref.WeakReference<>(start));
+        var actor=FakePlayerFactory.getMinecraft(level);
+        check(!PipePackets.initial(actor,session,group,w,null).contains("cfg"),"core opens overview");
+        var view=PipePackets.initial(actor,session,group,w,b);
+        check(view.getInt("idx")==group.ends.indexOf(b) && view.getCompound("cfg").getInt("mode")==2,"direct port");
         var cfg=b.config[0];cfg.color=2;
         var r=new PipeConfig.Entry();r.sample=new Face.Rule(stack(IRON_INGOT,1));r.low=16;r.target=64;
         cfg.rules[1][0]=r;cfg.filter[1]=1;
@@ -99,6 +195,45 @@ public class PipeTest {
         for(int i=0;i<27;i++)left.setItem(i,stack(STONE,64));
         a.hold(0,key(GOLD_INGOT),9);a.config[0].mode=0;start.changed();
         log("loop split reconnect color threshold replacement PASS");
+    }
+    static void stationAfterPipe(){
+        var pos=new BlockPos(5,218,5);
+        var e=install(pos);
+        var stationPos=pos.above();
+        var block=Station.BLOCK.get();
+        level.setBlockAndUpdate(stationPos,block.defaultBlockState());
+        var player=FakePlayerFactory.getMinecraft(level);
+        block.setPlacedBy(level,stationPos,block.defaultBlockState(),player,new ItemStack(block));
+        w.rebuild(level);
+        var a=e.ports.get(Direction.UP);
+        check(a.shared && !a.paused && a.mode(0)==0,"station second paused");
+        var f=a.face();
+        f.direction=3;f.connection=Face.PIPE;
+        f.out[0]=new Face.Rule(stack(IRON_INGOT,1));
+        f.in[0]=new Face.Rule(stack(GOLD_INGOT,1));
+        a.station().armed=true;a.station().changed();
+        w.rebuild(level);
+        check(a.mode(0)==3 && a.config[0].mode==0,"duplex live");
+        var access=new PipeAccess(level,a,0,1024);
+        check(access.rule(1,key(GOLD_INGOT))!=null && access.accept(key(GOLD_INGOT),1,true)==1
+                && access.accept(key(IRON_INGOT),1,true)==0,"duplex no echo");
+        a.station().armed=false;a.station().changed();
+        level.destroyBlock(stationPos,false);
+        level.setBlockAndUpdate(stationPos,block.defaultBlockState());
+        block.setPlacedBy(level,stationPos,block.defaultBlockState(),player,new ItemStack(block));
+        w.rebuild(level);
+        check(a.paused,"replacing station must not silently reauthorize");
+        var foreign=FakePlayerFactory.get(level,new com.mojang.authlib.GameProfile(UUID.randomUUID(),"Visitor"));
+        var other=pos.west();
+        level.setBlockAndUpdate(other,Station.PIPE.get().defaultBlockState());
+        var outsider=(PipeEntity)level.getBlockEntity(other);
+        w.place(level,outsider,foreign.getUUID());
+        var above=other.above();
+        level.setBlockAndUpdate(above,block.defaultBlockState());
+        block.setPlacedBy(level,above,block.defaultBlockState(),player,new ItemStack(block));
+        w.rebuild(level);
+        check(!outsider.ports.get(Direction.UP).shared,"no line permission");
+        log("station second, duplex, replacement and unauthorized link PASS");
     }
     static void merge(){
         var pos=new BlockPos(3,230,3);
@@ -158,6 +293,8 @@ public class PipeTest {
             owner=FakePlayerFactory.getMinecraft(level).getUUID();
             if(Files.exists(Path.of("pipe.id"))){
                 var start=(PipeEntity)level.getBlockEntity(POS);
+                var linked=(PipeEntity)level.getBlockEntity(POS.south(4));
+                check(linked.ports.get(Direction.WEST).shared && !start.ports.get(Direction.WEST).shared,"shared vs manual restart");
                 check(start!=null && start.ports.get(Direction.WEST).config[0].color==2,"load config");
                 var src=(BarrelBlockEntity)level.getBlockEntity(POS.west());
                 var port=start.ports.get(Direction.WEST);
@@ -167,7 +304,7 @@ public class PipeTest {
                 check(port.pending.isEmpty() && src.getItem(0).is(GOLD_INGOT) && sum(src)==9,"retry after restart");
                 log("pipe restart PASS");return true;
             }
-            routing();bulk();controls();merge();
+            hitTest();routing();bulk();controls();merge();stationAfterPipe();chamber();
         }
 
         if(tick==130)setup();

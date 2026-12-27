@@ -17,6 +17,7 @@ import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.*;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
@@ -63,7 +64,14 @@ public final class Station extends Block implements EntityBlock {
         if(level.isClientSide || !(level.getBlockEntity(pos) instanceof StationEntity station))return;
         var data=stack.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag();
         if(data.contains("templates"))station.restoreTemplates(data,level.registryAccess());
-        if(entity instanceof Player player)station.bind(DimensionsNet.getNetFromPlayer(player));
+        if(entity instanceof Player player && level instanceof ServerLevel server){
+            station.bind(DimensionsNet.getNetFromPlayer(player));
+            for(var side:StationEntity.SIDES){
+                var neighbor=pos.relative(side);
+                if(server.hasChunkAt(neighbor) && server.getBlockEntity(neighbor) instanceof PipeEntity pipe)
+                    PipeWorld.get(server).connectNew(server,pipe,side.getOpposite(),player.getUUID());
+            }
+        }
     }
     @Override protected List<ItemStack> getDrops(BlockState state,LootParams.Builder builder){
         var drop=new ItemStack(ITEM.get());

@@ -20,13 +20,15 @@ final class PipeRenderer implements BlockEntityRenderer<PipeEntity> {
             boolean moving=(pipe.flow&(1<<i))!=0;
             int mask=0;
             for(int k=0;k<4;k++)mask|=pipe.rings[4*i+k];
-            if(!moving && mask==0)continue;
+            boolean closed=mask==0 && (pipe.sockets&(1<<i))!=0;
+            if(!moving && mask==0 && !closed)continue;
             pose.pushPose();pose.translate(.5,.5,.5);pose.mulPose(d.getRotation());
             pose.scale(.0625f,.0625f,.0625f);
             float phase=((pipe.getLevel().getGameTime()%14)+delta)/14;
             if((pipe.flow&(64<<i))!=0)phase=1-phase;
             for(int j=0;j<4;j++){
                 pose.mulPose(Axis.YP.rotationDegrees(90));
+                if(closed)quad(pose,buffers,-3,6.7f,6,.7f,3.02f,0xff86a4af);
                 if(moving)quad(pose,buffers,-.64f,3+phase*2.5f,1.28f,.8f,2.67f,0xffaaffee);
                 for(int k=0;k<4;k++){
                     int ring=pipe.rings[4*i+k];
