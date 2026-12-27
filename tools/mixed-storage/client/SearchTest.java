@@ -101,6 +101,7 @@ public class SearchTest {
             if(frames<42)return;
             if(frames==42)BeyondEmc.LOGGER.info("SEARCH_TEST craft ghost={} fold=true select=true search=true serverPreview={}",net.neoforged.fml.ModList.get().isLoaded("jei"),System.getProperty("mixed.preview")!=null);
             if(frames==42)com.zhuyuhang.beyondemc.client.StationScreenTest.open(mc);
+            if(frames==48)screenshot(mc,"station-bag");
             if(frames==49)screenshot(mc,"station");
             if(frames==56)screenshot(mc,"picker");
             if(frames<=77)com.zhuyuhang.beyondemc.client.StationScreenTest.interact(mc,frames);
@@ -108,6 +109,8 @@ public class SearchTest {
             if(frames==68)screenshot(mc,"resourcePicker");
             if(frames==77)screenshot(mc,"chemical");
             if(frames==77)com.zhuyuhang.beyondemc.client.StationScreenTest.pipe(mc);
+            if(frames==83)screenshot(mc,"pipe-bag");
+            if(frames>77 && frames<84)com.zhuyuhang.beyondemc.client.StationScreenTest.dragPipe(mc,frames);
             if(frames<84)return;
             if(frames==84){screenshot(mc,"pipe");com.zhuyuhang.beyondemc.client.StationScreenTest.port(mc,false);}
             if(frames==88){screenshot(mc,"pipe-power");com.zhuyuhang.beyondemc.client.StationScreenTest.port(mc,true);}
@@ -116,6 +119,7 @@ public class SearchTest {
             BeyondEmc.LOGGER.info("SEARCH_TEST pipe selection=true search=true");
             BeyondEmc.LOGGER.info("SEARCH_TEST media MEK={} JEI={}",net.neoforged.fml.ModList.get().isLoaded("mekanism"),net.neoforged.fml.ModList.get().isLoaded("jei"));
             BeyondEmc.LOGGER.info("SEARCH_TEST station selection=true search=true");
+            BeyondEmc.LOGGER.info("SEARCH_TEST station + pipe backpack drag components, hotbar, missed drops, unchanged counts PASS");
             BeyondEmc.LOGGER.info("SEARCH_TEST PASS");
         } catch(Throwable t) {
             BeyondEmc.LOGGER.error("SEARCH_TEST FAIL",t);

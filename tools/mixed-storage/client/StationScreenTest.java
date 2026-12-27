@@ -8,6 +8,23 @@ import java.lang.reflect.Proxy;
 import java.util.Optional;
 
 public final class StationScreenTest {
+    static final java.util.List<ItemStack> bag=new java.util.ArrayList<>(
+            java.util.Collections.nCopies(36,ItemStack.EMPTY));
+    static {
+        var paper=new ItemStack(Items.PAPER,49);
+        paper.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,net.minecraft.network.chat.Component.literal("指定样品"));
+        bag.set(9,paper);
+        bag.set(0,new ItemStack(Items.APPLE,16));
+    }
+    private static void drag(net.minecraft.client.gui.screens.Screen s,int x,int y,int toX,int toY){
+        if(!s.mouseClicked(x,y,0))throw new AssertionError("sample press");
+        s.mouseDragged(toX,toY,0,toX-x,toY-y);
+        if(!s.mouseReleased(toX,toY,0))throw new AssertionError("sample release");
+    }
+    private static void checkSample(Face.Rule r){
+        if(r==null || !ItemStack.isSameItemSameComponents(r.item,bag.get(9)) || r.item.getCount()!=1 ||
+                bag.get(9).getCount()!=49 || bag.get(0).getCount()!=16)throw new AssertionError("inventory copy changed");
+    }
     private static java.lang.reflect.Field field(String name) throws Exception {
         var f=StationScreen.class.getDeclaredField(name);
         f.setAccessible(true);
@@ -15,7 +32,7 @@ public final class StationScreenTest {
     }
     @SuppressWarnings("unchecked")
     public static void open(Minecraft mc) throws Exception {
-        var screen=new StationScreen(7);
+        var screen=new StationScreen(7,new SampleInventory(()->bag));
         mc.pushGuiLayer(screen);
         field("manager").set(screen,true);
         field("armed").set(screen,true);
@@ -47,7 +64,31 @@ public final class StationScreenTest {
     @SuppressWarnings("unchecked")
     public static void interact(Minecraft mc,int frame) throws Exception {
         var screen=(StationScreen)mc.screen;
-        if(frame==49)screen.mouseClicked(screen.x+126,screen.y+72,0);
+        boolean dock=screen.height>=360;
+        int tab=(screen.w-130)/(dock?3:4);
+        if(frame==44 && !dock)screen.mouseClicked(screen.x+11+tab*3,screen.y+72,0);
+        if(frame==46){
+            var f=(Face)field("f").get(screen);
+            int x=screen.x+(screen.w-289)/2+5,y=screen.y+(dock?screen.h+3:149)+5;
+            drag(screen,x,y,x+19*6,screen.y+92);
+            checkSample(f.out[6]);
+            drag(screen,x,y,x-12,y);
+            if(f.out[7]!=null)throw new AssertionError("missed drop accepted");
+            drag(screen,x,y+57,x,y+57);
+            if(f.out[7]==null || !f.out[7].item.is(Items.APPLE))throw new AssertionError("hotbar click");
+            screen.mouseClicked(screen.x+12+tab,screen.y+72,0);
+            drag(screen,x,y,x+19*8,screen.y+92+38);
+            checkSample(f.in[26]);
+            screen.mouseClicked(screen.x+12,screen.y+72,0);
+        }
+        if(frame==48 && !dock)screen.keyPressed(256,0,0);
+        if(frame==49){
+            screen.mouseClicked(screen.x+132,screen.y+152,0);
+            if(((Face)field("f").get(screen)).follow!=1)throw new AssertionError("station demand switch");
+            var cell=screen.targets().getFirst();
+            screen.mouseClicked(cell.getX()+2,cell.getY()+2,0);
+            screen.mouseClicked(screen.x+11+tab*2,screen.y+72,0);
+        }
         if(frame==51){
             screen.mouseClicked(screen.x+38,screen.y+56,0);
             var box=(net.minecraft.client.gui.components.EditBox)screen.getFocused();
@@ -104,7 +145,7 @@ public final class StationScreenTest {
     }
     @SuppressWarnings("unchecked")
     public static void pipe(Minecraft mc)throws Exception{
-        var screen=new PipeScreen(10);
+        var screen=new PipeScreen(10,new SampleInventory(()->bag));
         mc.pushGuiLayer(screen);
         screen.c=new com.zhuyuhang.beyondemc.station.PipeConfig(1);
         screen.go(1);
@@ -138,6 +179,29 @@ public final class StationScreenTest {
         screen.ghost(0,sample,"");
         screen.c.rules[0][0].keep=100;
         screen.resize(mc,screen.width,screen.height);
+    }
+    public static void dragPipe(Minecraft mc,int frame){
+        var s=(PipeScreen)mc.screen;
+        boolean dock=s.height>=360;
+        if(frame==79 && !dock)s.mouseClicked(s.x+s.w-83,s.y+78,0);
+        if(frame==81){
+            int x=s.x+12,y=s.y+(dock?s.h+3:154)+5;
+            drag(s,x,y,x+38,s.y+100);
+            checkSample(s.c.rules[0][2].sample);
+            drag(s,x,y+57,x,y+57);
+            if(!s.c.rules[0][3].sample.item.is(Items.APPLE))throw new AssertionError("pipe inventory hotbar");
+            drag(s,x,y,s.x-5,y);
+            if(s.c.rules[0][4]!=null)throw new AssertionError("pipe missed drop accepted");
+            s.mouseClicked(s.x+85,s.y+79,0);
+            drag(s,x,y,x+8*19,s.y+100+38);
+            checkSample(s.c.rules[1][26].sample);
+            s.mouseClicked(s.x+25,s.y+79,0);
+        }
+        if(frame==83){
+            if(!dock)s.keyPressed(256,0,0);
+            for(int i=0;i<2;i++)s.mouseClicked(s.x+163,s.y+79,0);
+            if(!s.c.follows())throw new AssertionError("pipe demand switch");
+        }
     }
     public static void port(Minecraft mc,boolean shared){
         var s=(PipeScreen)mc.screen;

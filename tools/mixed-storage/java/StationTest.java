@@ -35,6 +35,78 @@ public class StationTest {
     static void put(DimensionsNet n,Item i,int amount){check(Transfer.insert(n,stack(i,amount),true,false)==amount,"put");}
     static final BlockPos POS=new BlockPos(1,240,1);
     static final int E=Direction.EAST.ordinal(),W=Direction.WEST.ordinal();
+    static Rule named(int i){
+        var s=stack(PAPER,1);
+        s.set(DataComponents.CUSTOM_NAME,Component.literal("Template "+i));
+        return new Rule(s);
+    }
+    private static void largeList(StationEntity be,DimensionsNet net){
+        var access=be.getLevel().registryAccess();
+        var f=new Face();f.direction=3;f.connection=PIPE;
+        f.out=new Rule[SIZE*120];f.in=new Rule[SIZE*120];
+        for(int i=0;i<f.out.length;i++){
+            f.out[i]=named(i);f.in[i]=named(10000+i);
+        }
+        f.out[3211].target=200;f.out[3211].low=25;
+        f.in[3211].physical=true;
+        var encoded=f.save(access);
+        f=Face.read(encoded,access);
+        check(f.pages()==120 && f.out[3211].target==200 && f.in[3211].physical,"large list save");
+        check(StationPackets.fits(f.page(access,119)),"page payload");
+        var more=Face.read(f.page(access,120),access);
+        more.out[1]=new Rule(stack(IRON_INGOT,1));
+        more.in[1]=new Rule(stack(GOLD_INGOT,1));more.in[1].physical=true;
+        f=f.edit(more.save(access),access,120);
+        check(f.pages()==121 && f.out[3211].target==200,"extend");
+        try{f.edit(more.save(access),access,118);throw new AssertionError("duplicate allowed");}
+        catch(IllegalArgumentException expected){}
+        try{f.edit(more.save(access),access,Integer.MAX_VALUE);throw new AssertionError("unbounded page");}
+        catch(IllegalArgumentException expected){}
+        int side=Direction.SOUTH.ordinal();
+        be.faces[side]=f;be.changed(side);
+        var h=be.port(Direction.SOUTH);
+        check(h.getSlots()==121*SIZE+1,"handler width");
+        check(h.extractItem(3241,1,true).getCount()==1,"high export");
+        check(h.isItemValid(h.getSlots()-1,stack(GOLD_INGOT,1)) && !h.isItemValid(h.getSlots()-1,stack(IRON_INGOT,1)),"high input");
+        check(f.sender(named(3211).item)==f.out[3211],"high output lookup");
+        check(f.receiver(named(13211).item)==f.in[3211],"high input lookup");
+        check(h.insertItem(h.getSlots()-1,stack(GOLD_INGOT,1),true).isEmpty() && count(net,GOLD_INGOT)==0,"high input simulation");
+        var copy=new StationEntity(POS,be.getBlockState());
+        StationPackets.paste(copy,be.templates(access),0,1,access);
+        check(copy.faces[W].out[3241].item.is(IRON_INGOT),"copy/rotate extra pages");
+        var world=(net.minecraft.server.level.ServerLevel)be.getLevel();
+        var extra=new BlockPos(6,232,6);
+        world.setBlockAndUpdate(extra,Station.BLOCK.get().defaultBlockState());
+        world.setBlockAndUpdate(extra.east(),Blocks.BARREL.defaultBlockState());
+        var active=(StationEntity)world.getBlockEntity(extra);
+        active.bind(net);
+        var sending=active.faces[E]=Face.read(f.save(access),access);
+        sending.connection=ACTIVE;sending.direction=SEND;
+        for(var rule:sending.out)if(rule!=null)rule.buy=false;
+        sending.out[3241].keep=122;sending.out[3241].low=1;sending.out[3241].target=3;
+        active.armed=true;active.changed();
+        var target=(BarrelBlockEntity)world.getBlockEntity(extra.east());
+        for(int i=0;i<600 && sum(target)==0;i++)active.work();
+        check(sum(target)==1 && count(net,IRON_INGOT)==122,"last page active transfer");
+        var bits=active.saveWithoutMetadata(access).getLongArray("fillingBits"+E);
+        check(java.util.BitSet.valueOf(bits).get(3241),"last page refill latch");
+        target.clearContent();put(net,IRON_INGOT,1);
+        world.removeBlock(extra,false);world.removeBlock(extra.east(),false);
+        log("bounded rotation to rule 3242 and refill latch PASS");
+        var drop=Block.getDrops(be.getBlockState(),world,POS,be).getFirst();
+        var buf=new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(),world.registryAccess());
+        try{
+            ItemStack.STREAM_CODEC.encode(buf,drop);
+            check(buf.readableBytes()<1024,"large configuration leaked into item");
+            var item=ItemStack.STREAM_CODEC.decode(buf);
+            var tag=item.get(DataComponents.CUSTOM_DATA).copyTag();
+            check(tag.equals(StationTemplates.pack(world,be.templates(access))),"deduplicate templates");
+            var barrel=(BarrelBlockEntity)world.getBlockEntity(POS.west());
+            barrel.clearContent();barrel.setItem(0,item);
+        }finally{buf.release();}
+        f.direction=0;be.changed(side);
+        log("large list 3241+3241, page edit, duplicate, rotate, capabilities PASS");
+    }
     static int sum(BarrelBlockEntity h){
         int total=0;
         for(int i=0;i<27;i++)total+=h.getItem(i).getCount();
@@ -84,6 +156,19 @@ public class StationTest {
             var n=DimensionsNet.getNetFromId(Integer.parseInt(Files.readString(flag)));
             var be=(StationEntity)world.getBlockEntity(POS);
             check(be!=null && be.network()==n && be.armed && be.faces[E].out[0].item.is(IRON_INGOT),"restart config");
+            var large=be.faces[Direction.SOUTH.ordinal()];
+            check(large.pages()==121 && large.out[3241].item.is(IRON_INGOT) && large.in[3241].physical
+                    && large.out[3211].low==25,"121 pages after restart");
+            log("large list restart 121 pages PASS");
+            var drop=((BarrelBlockEntity)world.getBlockEntity(POS.west())).getItem(0);
+            var pos=POS.south(3);
+            var block=Station.BLOCK.get();
+            world.setBlockAndUpdate(pos,block.defaultBlockState());
+            block.setPlacedBy(world,pos,block.defaultBlockState(),FakePlayerFactory.getMinecraft(world),drop);
+            var placed=(StationEntity)world.getBlockEntity(pos);
+            check(!placed.armed && placed.faces[Direction.SOUTH.ordinal()].out[3241].item.is(IRON_INGOT),"re-place archive");
+            world.removeBlock(pos,false);
+            log("large template drop packet + archive restart + re-place PASS");
             log("pre-recovery iron="+count(n,IRON_INGOT)+" pending="+be.pending.getCount()+" hopper="+count(n,HOPPER)+" planks="+(count(n,OAK_PLANKS)+count(n,BIRCH_PLANKS)));
             check(count(n,IRON_INGOT)==123 && be.pending.getCount()==9,"restart count");
             n.getUnifiedStorage().setSlotCapacity(Long.MAX_VALUE);
@@ -121,6 +206,7 @@ public class StationTest {
         var f=be.faces[E];f.direction=SEND;f.out[0]=new Rule(stack(IRON_INGOT,1));
         var g=be.faces[W];g.direction=RECEIVE;g.filter=1;
         g.in[0]=new Rule(stack(STONE,1));g.in[0].physical=true;
+        be.changed();
         int rounds=100;
         put(net,IRON_INGOT,1024*rounds);
         long elapsed=0;
@@ -258,6 +344,7 @@ public class StationTest {
         check(Workshop.stationSupply(net,player.getUUID(),key(ENDER_CHEST),8,4).startsWith("已有常备 2 → 4"),"no overwrite");
         log("redstone=true pulseRemaining=5 supply=true");
         put(net,IRON_INGOT,23);
+        largeList(be,net);
         be.armed=false;
         net.getUnifiedStorage().setSlotCapacity(123);
         be.returnResource(net,waterKey,42);

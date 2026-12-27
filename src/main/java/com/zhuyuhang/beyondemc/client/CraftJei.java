@@ -21,9 +21,9 @@ public final class CraftJei implements IModPlugin {
     @Override public void registerGuiHandlers(IGuiHandlerRegistration registry) {
         registry.addGuiScreenHandler(CraftScreen.class,s->new Bounds(CraftScreen.class,s.x,s.y,s.w,s.h,s.width,s.height));
         registry.addGhostIngredientHandler(CraftScreen.class,new Ghost());
-        registry.addGuiScreenHandler(StationScreen.class,s->new Bounds(StationScreen.class,s.x,s.y,s.w,s.h,s.width,s.height));
+        registry.addGuiScreenHandler(StationScreen.class,s->new Bounds(StationScreen.class,s.x,s.y,s.w,s.panelHeight(),s.width,s.height));
         registry.addGhostIngredientHandler(StationScreen.class,new StationGhost());
-        registry.addGuiScreenHandler(PipeScreen.class,s->new Bounds(PipeScreen.class,s.x,s.y,s.w,s.h,s.width,s.height));
+        registry.addGuiScreenHandler(PipeScreen.class,s->new Bounds(PipeScreen.class,s.x,s.y,s.w,s.panelHeight(),s.width,s.height));
         registry.addGhostIngredientHandler(PipeScreen.class,new PipeGhost());
     }
     static class PipeGhost implements IGhostIngredientHandler<PipeScreen> {

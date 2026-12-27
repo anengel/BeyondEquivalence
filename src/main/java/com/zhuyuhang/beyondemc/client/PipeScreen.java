@@ -24,6 +24,8 @@ public final class PipeScreen extends Screen {
             COLORS={"无色","白","橙","品红","淡蓝","黄","黄绿","粉","灰","淡灰","青","紫","蓝","棕","绿","红","黑"};
     public int x,y,w,h;
     private final long id;
+    final SampleInventory inventory;
+    private boolean dock,bag;
     private long rev;
     private int age,page,idx,kind,side,slot,start,route,rate,offset,mx,my;
     private boolean lights,direct,confirmShare;
@@ -37,7 +39,10 @@ public final class PipeScreen extends Screen {
     private record Choice(String name,String id,ItemStack sample){}
     private final List<Hit> hits=new ArrayList<>();
     private final List<Choice> choices=new ArrayList<>(),found=new ArrayList<>();
-    PipeScreen(long id){super(Component.literal("维度物流管"));this.id=id;}
+    PipeScreen(long id){this(id,new SampleInventory());}
+    PipeScreen(long id,SampleInventory inventory){
+        super(Component.literal("维度物流管"));this.id=id;this.inventory=inventory;
+    }
     public static void accept(CompoundTag t){
         var mc=Minecraft.getInstance();
         if(mc.player==null)return;
@@ -89,7 +94,7 @@ public final class PipeScreen extends Screen {
         if(op==SAVE){
             if(c.rate<1){note="速率不能为 0";return;}
             var cfg=c.save(minecraft.player.registryAccess());
-            if(cfg.sizeInBytes()>24000){note="样品数据过大";return;}
+            if(!StationPackets.fits(cfg)){note="样品数据过大";return;}
             t.put("cfg",cfg);
         }
         if(op==PipePackets.LINE){t.putInt("route",route);t.putInt("rate",rate);t.putBoolean("lights",lights);}
@@ -103,9 +108,20 @@ public final class PipeScreen extends Screen {
     @Override public void renderBackground(GuiGraphics g,int x,int y,float d){}
     @Override protected void init(){
         w=Math.min(430,width-(ModList.get().isLoaded("jei") && width>415?100:8));
-        h=Math.min(268,height-6);x=(width-w)/2;y=(height-h)/2;fields();
+        dock=height>=360;
+        h=Math.min(268,height-6);x=(width-w)/2;y=(height-panelHeight())/2;
+        inventory.cancel();bag=false;fields();
     }
-    void go(int n){if(n==1)kind=c.kind;if(n==0)direct=false;page=n;note="";confirmShare=false;fields();}
+    int panelHeight(){return h+(dock?82:0);}
+    private boolean showBag(){return kind==0 && !shared() && (page==2 || page==1 && (bag || dock));}
+    private int inventoryX(){return page==2?w-182:8;}
+    private int inventoryY(){return page==2?73:dock?h+3:154;}
+    void go(int n){
+        inventory.cancel();bag=false;
+        if(n==1)kind=c.kind;
+        if(n==0)direct=false;
+        page=n;note="";confirmShare=false;fields();
+    }
     private void box(int l,int top,int len,String value,boolean number,Consumer<String> set){
         var box=new EditBox(font,x+l,y+top,len,15,Component.empty());
         box.setMaxLength(number?10:140);
@@ -129,7 +145,7 @@ public final class PipeScreen extends Screen {
         if(page!=1)return;
         if(shared() || c.mode!=2 || c.signal==3)number(55,52,86,c.rate,n->c.rate=n);
         number(189,52,36,c.priority,n->c.priority=Math.min(99,n));
-        if(shared())return;
+        if(shared() || bag)return;
         if(kind==2 && current()==null)c.rules[side][0]=new Entry();
         var e=current();if(e==null)return;
         if(side==0)number(62,170,90,e.keep,n->e.keep=n);
@@ -153,7 +169,8 @@ public final class PipeScreen extends Screen {
     @Override public void render(GuiGraphics g,int px,int py,float delta){
         hits.clear();tip="";mx=px-x;my=py-y;
         g.fill(0,0,width,height,0xac051017);
-        g.fill(x-1,y-1,x+w+1,y+h+1,StationScreen.LINE);g.fill(x,y,x+w,y+h,BG);g.fill(x,y,x+w,y+23,INK);
+        int panel=page==1 && dock && showBag()?panelHeight():h;
+        g.fill(x-1,y-1,x+w+1,y+panel+1,StationScreen.LINE);g.fill(x,y,x+w,y+panel,BG);g.fill(x,y,x+w,y+23,INK);
         String title=switch(page){case 1->MEDIA[kind]+"  /  "+deviceLabel();case 2->"样品库   搜索名称、注册名、@模组";
             case 3->"整线设置  /  "+MEDIA[kind];case 4->"批量粘贴预览";default->"维度物流管   "+data.getInt("size")+" 管段   "+data.getInt("count")+" 端口";};
         label(g,title,9,8,w-114,SEA);
@@ -163,9 +180,12 @@ public final class PipeScreen extends Screen {
         if(page==2)picker(g);
         if(page==3)line(g);
         if(page==4)preview(g);
-        if(!note.isEmpty())label(g,note,8,h-14,w-16,AMBER);
+        if(!note.isEmpty())label(g,note,bag?187:8,h-14,bag?w-194:w-16,AMBER);
+        ItemStack over=showBag()?inventory.render(g,x+inventoryX(),y+inventoryY(),px,py):ItemStack.EMPTY;
         super.render(g,px,py,delta);
-        if(!tip.isEmpty())g.renderTooltip(font,Component.literal(tip),px,py);
+        if(inventory.cursor(g,px,py))return;
+        if(!over.isEmpty())g.renderTooltip(font,over,px,py);
+        else if(!tip.isEmpty())g.renderTooltip(font,Component.literal(tip),px,py);
     }
     private void back(){if(page==0 || page==1 && direct)onClose();else go(page==2?1:0);}
     private int rows(){return Math.max(1,(h-104)/19);}
@@ -250,11 +270,11 @@ public final class PipeScreen extends Screen {
         label(g,!shared() && c.mode==2 && c.signal!=3?"送入受整线额度限制":"每刻",10,55,130,DIM);label(g,"优先级",148,55,39,DIM);
         if(kind==0)button(g,229,51,w-237,c.cross?"跨网可用 EMC":"跨网仅实物",c.cross,()->c.cross=!c.cross);
         channels(g);
-        if(note.isEmpty()){
+        if(note.isEmpty() && !bag){
             if(port.getBoolean("pause"))label(g,"设备变化 · 核对后确认保存",8,h-14,w-16,AMBER);
             else if(port.getBoolean("station") && !port.getBoolean("armed"))label(g,"整站暂停 · 请到物流站启用整站",8,h-14,w-16,AMBER);
             else if(data.contains("powerHint"))label(g,data.getString("powerHint"),8,h-14,w-16,AMBER);
-            else if(!shared())label(g,c.mode==3?"双向时抽取规则优先，请分开指定物品":"数量填 0 不限 · 触发线填 0 表示低于目标即补",8,h-14,w-16,DIM);
+            else if(!shared())label(g,c.follows()?"仅抽至同色送入白名单 · 手动抽取项可设留底":c.mode==3?"双向时抽取规则优先，请分开指定物品":"数量填 0 不限 · 触发线填 0 表示低于目标即补",8,h-14,w-16,DIM);
         }
         if(shared()){
             label(g,"物流站 · 网络 "+port.getInt("net"),9,82,172,SEA);
@@ -268,20 +288,26 @@ public final class PipeScreen extends Screen {
             int s=i;button(g,7+i*67,73,64,i==0?"抽取规则":"送入规则",side==i,()->{side=s;slot=0;fields();});
         }
         if(kind!=2){
-            button(g,142,73,69,new String[]{"全部","白名单","排除"}[c.filter[side]],false,()->c.filter[side]=(c.filter[side]+1)%3);
-            button(g,w-94,73,87,"搜索 / 换样品",false,this::openPicker);
-            var cells=targets();
-            for(int i=0;i<cells.size();i++){
-                var rect=cells.get(i);int left=rect.getX(),top=rect.getY();
-                var entry=c.rules[side][i];
-                g.fill(left,top,left+18,top+18,slot==i?HOT:INK);
-                if(rect.contains(mx+x,my+y))tip="左击选择 · 右击清空 · 支持 JEI 拖入";
-                if(entry==null)continue;
-                if(kind==0)g.renderItem(entry.sample.item,left+1,top+1);
-                else g.drawString(font,""+(i+1),left+6,top+5,SEA,false);
-                if(rect.contains(mx+x,my+y))tip=kind==0?entry.sample.item.getHoverName().getString():entry.name;
-            }
+            button(g,142,73,73,new String[]{"全部","白名单","排除","跟随送入"}[c.filter[side]],c.filter[side]!=0,()->{
+                c.filter[side]=(c.filter[side]+1)%(side==0 && kind==0?4:3);
+                note="";
+            });
+            if(side==0 && kind==0 && mx>=142 && mx<215 && my>=73 && my<89)
+                tip="点击切换 · 跟随送入只供给同色白名单，空名单不抽取";
+            if(kind==0 && !dock)button(g,w-101,73,46,bag?"返回":"背包",bag,()->{bag=!bag;fields();});
+            button(g,w-52,73,45,"搜索",false,this::openPicker);
+            drawCells(g);
             if(!port.getBoolean("station"))label(g,"支持 JEI 拖入",187,136,w-194,DIM);
+            if(showBag()){
+                int top=inventoryY();
+                label(g,"背包取样",187,top+4,w-194,SEA);
+                label(g,"拖到指定槽位",187,top+20,w-194,WHITE);
+                label(g,"单击填入空位",187,top+35,w-194,DIM);
+                if(bag){
+                    button(g,187,top+48,95,"返回设置",true,()->{bag=false;fields();});
+                    return;
+                }
+            }
         }else label(g,"FE 仅支持单向 · 0 表示不限",10,115,171,SEA);
         var e=current();
         if(e!=null){
@@ -290,6 +316,19 @@ public final class PipeScreen extends Screen {
             label(g,side==0?"来源留底":"低于",9,174,51,WHITE);
             if(side==1)label(g,"补到",158,174,48,WHITE);
             if(kind==0)button(g,8,189,100,"匹配 "+MATCH[e.sample.match],false,()->{e.sample.match=(e.sample.match+1)%3;fields();});
+        }
+    }
+    private void drawCells(GuiGraphics g){
+        var cells=targets();
+        for(int i=0;i<cells.size();i++){
+            var rect=cells.get(i);int left=rect.getX(),top=rect.getY();
+            var entry=c.rules[side][i];
+            g.fill(left,top,left+18,top+18,slot==i?HOT:INK);
+            if(rect.contains(mx+x,my+y))tip="左击选择 · 右击清空 · 支持 JEI 拖入";
+            if(entry==null)continue;
+            if(kind==0)g.renderItem(entry.sample.item,left+1,top+1);
+            else g.drawString(font,""+(i+1),left+6,top+5,SEA,false);
+            if(rect.contains(mx+x,my+y))tip=kind==0?entry.sample.item.getHoverName().getString():entry.name;
         }
     }
     private void openPicker(){
@@ -309,37 +348,59 @@ public final class PipeScreen extends Screen {
                 v.name.toLowerCase(Locale.ROOT).contains(q) || v.id.contains(q))found.add(v);
     }
     private void picker(GuiGraphics g){
+        int right=kind==0?inventoryX()-6:w-8;
         for(int j=0;j<(h-79)/19 && offset+j<found.size();j++){
             var v=found.get(offset+j);int t=54+j*19;
-            button(g,27,t,w-35,v.name+"   "+v.id,false,()->ghost(slot,v.sample,v.id));
+            button(g,27,t,right-27,v.name+"   "+v.id,false,()->ghost(slot,v.sample,v.id));
             if(!v.sample.isEmpty())g.renderItem(v.sample,x+7,y+t);
+        }
+        if(kind==0){
+            label(g,"背包 · 点击取样或拖到下方",inventoryX(),56,172,DIM);
+            label(g,side==0?"抽取名单":"送入名单",inventoryX(),154,172,SEA);
+            drawCells(g);
         }
         label(g,"匹配 "+found.size()+" 项 · 滚轮翻页 · 回车选择第一项",8,h-15,w-16,DIM);
     }
     List<Rect2i> targets(){
-        if(page!=1 || kind==2 || shared())return List.of();
+        if(page!=1 && !(page==2 && kind==0) || kind==2 || shared())return List.of();
         var cells=new ArrayList<Rect2i>();
-        for(int i=0;i<c.rules[side].length;i++)cells.add(new Rect2i(x+8+i%9*19,y+94+i/9*19,18,18));
+        for(int i=0;i<c.rules[side].length;i++)cells.add(new Rect2i(x+(page==2?inventoryX():8)+i%9*19,y+(page==2?166:94)+i/9*19,18,18));
         return cells;
     }
     void ghost(int cell,ItemStack stack,String id){
         if(shared() || cell<0 || cell>=c.rules[side].length || (kind==0?stack==null || stack.isEmpty():id==null))return;
         var e=new Entry();
         if(kind==0)e.sample=new Face.Rule(stack);else e.name=id;
-        slot=cell;c.rules[side][slot]=e;go(1);
+        slot=cell;c.rules[side][slot]=e;
+        if(page==2)go(1);else fields();
     }
     @Override public boolean mouseClicked(double px,double py,int b){
+        if(b==0 && showBag() && inventory.press((int)px-x-inventoryX(),(int)py-y-inventoryY()))return true;
         var cells=targets();
         for(int i=0;i<cells.size();i++)if(cells.get(i).contains((int)px,(int)py)){
             slot=i;
             if(b==1)c.rules[side][i]=null;
-            else if(current()==null){openPicker();return true;}
+            else if(page==2)return true;
+            else if(!bag && current()==null){openPicker();return true;}
             fields();return true;
         }
         if(b==0)for(var hit:hits)if(px-x>=hit.l && px-x<hit.l+hit.width && py-y>=hit.t && py-y<hit.t+hit.height){
             setFocused(null);hit.action.run();return true;
         }
         return super.mouseClicked(px,py,b);
+    }
+    @Override public boolean mouseReleased(double px,double py,int b){
+        if(b==0 && showBag()){
+            int target=-1;
+            var cells=targets();
+            for(int i=0;i<cells.size();i++)if(cells.get(i).contains((int)px,(int)py))target=i;
+            if(inventory.release((int)px-x-inventoryX(),(int)py-y-inventoryY(),target,(i,s)->{
+                int cell=i<0?SampleInventory.next(c.rules[side],slot):i;
+                if(cell<0)note="本页已满，请拖到要替换的槽位";
+                else ghost(cell,s,null);
+            }))return true;
+        }
+        return super.mouseReleased(px,py,b);
     }
     @Override public boolean mouseScrolled(double px,double py,double dx,double dy){
         int n=dy<0?3:-3;
@@ -348,6 +409,7 @@ public final class PipeScreen extends Screen {
         return true;
     }
     @Override public boolean keyPressed(int key,int scan,int mods){
+        if(key==256 && bag){bag=false;inventory.cancel();fields();return true;}
         if(key==256){back();return true;}
         if(key==257 && page==2 && !found.isEmpty()){var v=found.get(offset);ghost(slot,v.sample,v.id);return true;}
         return super.keyPressed(key,scan,mods);

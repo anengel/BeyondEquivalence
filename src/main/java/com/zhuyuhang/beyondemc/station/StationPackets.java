@@ -19,6 +19,15 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 public final class StationPackets {
+    // Tag.sizeInBytes estimates heap use, not the encoded payload. Count the
+    // actual wire bytes so a page of named or enchanted items stays editable.
+    public static boolean fits(CompoundTag data){
+        var buf=new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+        try{
+            buf.writeNbt(data);
+            return buf.readableBytes()<=28_000;
+        }finally{buf.release();}
+    }
     public static final int POLL=0,VIEW=1,SAVE=2,ARM=3,BIND=4,COPY=5,PASTE=6,SUPPLY=7,CATALOG=8,ROUTING=9;
     public record Request(CompoundTag t) implements CustomPacketPayload {
         static final Type<Request> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("beyondemc","station_request"));
@@ -60,7 +69,7 @@ public final class StationPackets {
         if(p.isSpectator() || net==null){p.displayClientMessage(Component.literal("请先加入对应的维度网络"),true);return;}
         var s=new Session(p.getRandom().nextLong(),new WeakReference<>(be),link==null?null:new WeakReference<>(link));
         sessions.put(p,s);
-        var msg=view(p,be,net,s.id,side.ordinal(),true);
+        var msg=view(p,be,net,s.id,side.ordinal(),true,0);
         if(link!=null){
             msg.putInt("pipeSide",side.ordinal());
             msg.putBoolean("shared",link.shared);
@@ -69,13 +78,16 @@ public final class StationPackets {
         send(p,msg);
     }
     static void send(ServerPlayer p,CompoundTag msg){PacketDistributor.sendToPlayer(p,new Reply(msg));}
-    private static CompoundTag view(ServerPlayer p,StationEntity be,DimensionsNet net,long id,int side,boolean full){
+    private static CompoundTag view(ServerPlayer p,StationEntity be,DimensionsNet net,long id,int side,boolean full,int page){
         var msg=new CompoundTag();msg.putLong("session",id);
         msg.putInt("net",be.network);msg.putBoolean("manager",manager(p,net));
         msg.putBoolean("armed",be.armed);msg.put("stats",be.status());
         msg.putInt("rev",be.revision);
         if(full){
-            msg.putInt("side",side);msg.put("face",be.faces[side].save(p.registryAccess()));
+            var face=be.faces[side];
+            page=Math.clamp(page,0,face.pages());
+            msg.putInt("page",page);msg.putInt("pages",face.pages());
+            msg.putInt("side",side);msg.put("face",face.page(p.registryAccess(),page));
         }
         var clip=clips.get(p);
         if(clip!=null)msg.putInt("clip",clip.contains("templates")?2:1);
@@ -101,7 +113,7 @@ public final class StationPackets {
             var end=new CompoundTag();end.putLong("session",s.id);end.putBoolean("close",true);send(p,end);
             return;
         }
-        int op=t.getInt("op"),side=t.getInt("side");
+        int op=t.getInt("op"),side=t.getInt("side"),page=t.getInt("page");
         if(side<0 || side>=6)return;
         if(op==ROUTING){
             if(link!=null)PipePackets.open(p,link.pipe,link.side,true);
@@ -127,11 +139,12 @@ public final class StationPackets {
                 switch(op){
                     case SAVE -> {
                         var tag=t.getCompound("face");
-                        if(tag.sizeInBytes()>100000)throw new IllegalArgumentException("样品数据过大");
-                        var edited=Face.read(tag,p.registryAccess());
+                        if(!fits(tag))throw new IllegalArgumentException("本页样品组件过大");
+                        var edited=be.faces[side].edit(tag,p.registryAccess(),page);
                         for(var ch:edited.channels)ch.validate();
                         be.faces[side]=edited;
                         be.changed(side);full=true;note="已保存此面";
+                        if(t.contains("next"))page=t.getInt("next");
                     }
                     case ARM -> {
                         be.armed=!be.armed;be.changed();full=true;note=be.armed?"已启用":"已暂停";
@@ -153,7 +166,7 @@ public final class StationPackets {
                     }
                     case SUPPLY -> {
                         int i=t.getInt("index");
-                        if(i<0 || i>=Face.SIZE || be.faces[side].out[i]==null)return;
+                        if(i<0 || i>=be.faces[side].out.length || be.faces[side].out[i]==null)return;
                         var item=new ItemStackKey(be.faces[side].out[i].item);
                         if(!Workshop.canSupply(p.serverLevel(),item))throw new IllegalArgumentException("无可用的工作台配方");
                         note=Workshop.stationSupply(net,p.getUUID(),item,t.getInt("amount"),t.getInt("low"));
@@ -162,7 +175,7 @@ public final class StationPackets {
                 }
             }
         }catch(IllegalArgumentException ex){note=ex.getMessage();}
-        var msg=view(p,be,net,s.id,side,full);
+        var msg=view(p,be,net,s.id,side,full,page);
         if(note!=null && !note.isEmpty())msg.putString("note",note);
         send(p,msg);
     }

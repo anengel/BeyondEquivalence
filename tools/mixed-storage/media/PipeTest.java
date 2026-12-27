@@ -57,6 +57,78 @@ public class PipeTest {
         }
         log("port picking all six arms and core PASS");
     }
+    private static PipeConfig.Entry sample(net.minecraft.world.item.Item item){
+        var entry=new PipeConfig.Entry();entry.sample=new Face.Rule(stack(item,1));
+        return entry;
+    }
+    static void demand(){
+        var pos=new BlockPos(5,214,5);
+        var input=barrel(pos.west());var sink=barrel(pos.east());
+        var other=barrel(pos.above());var any=barrel(pos.below());
+        var pipe=install(pos);
+        var a=port(pipe,Direction.WEST,1).config[0];
+        var b=port(pipe,Direction.EAST,2).config[0];
+        var c=port(pipe,Direction.UP,2).config[0];
+        var d=port(pipe,Direction.DOWN,2).config[0];
+        a.filter[0]=PipeConfig.FOLLOW;d.priority=99;
+        input.setItem(0,stack(IRON_INGOT,48));input.setItem(1,stack(GOLD_INGOT,30));
+        input.setItem(2,stack(BIRCH_PLANKS,16));
+        run(pipe);check(sum(input)==94,"empty demand");
+        b.filter[1]=1;b.rules[1][0]=sample(IRON_INGOT);b.rules[1][0].target=12;
+        a.rules[0][0]=sample(GOLD_INGOT);a.rules[0][0].keep=10;
+        c.color=1;c.filter[1]=1;c.rules[1][0]=sample(GOLD_INGOT);
+        pipe.changed();run(pipe);
+        check(sum(sink)==12 && sum(other)==0 && sum(any)==0 && sum(input)==82,"whitelist only");
+        c.color=0;pipe.changed();run(pipe);
+        check(sum(sink)==12 && sum(other)==20 && sum(input)==62 && sum(any)==0,"multiple destinations/keep");
+        b.rules[1][0]=sample(OAK_PLANKS);b.rules[1][0].sample.match=2;b.rules[1][0].sample.tag="minecraft:planks";
+        c.filter[1]=2;pipe.changed();run(pipe);
+        check(sum(input)==46 && sum(sink)==28 && sum(other)==20 && sum(any)==0,"live tag and exclusion");
+        b.rules[1][0]=sample(IRON_INGOT);b.signal=1;pipe.changed();run(pipe);
+        check(sum(input)==46,"redstone blocked");
+        b.signal=0;a.mode=3;a.filter[1]=1;a.rules[1][0]=sample(IRON_INGOT);pipe.changed();run(pipe);
+        check(sum(input)==46,"duplex no backflow");
+        a.rules[1][0]=sample(GOLD_INGOT);pipe.changed();run(pipe);
+        check(sum(input)==10 && sum(sink)==64 && sum(any)==0,"duplex outbound");
+        a.mode=0;pipe.changed();
+        log("pipe demand PASS empty/all, colors, multiple sinks, keep, target, tag, exclusion, redstone, duplex");
+    }
+    static void stationDemand(){
+        var pos=new BlockPos(9,214,5);
+        var player=FakePlayerFactory.getMinecraft(level);
+        var net=DimensionsNet.createNewNetForPlayer(player,Long.MAX_VALUE,10000);
+        level.setBlockAndUpdate(pos.west(),Station.BLOCK.get().defaultBlockState());
+        var src=(StationEntity)level.getBlockEntity(pos.west());src.bind(net);
+        var f=src.faces[E];f.direction=Face.SEND;f.connection=Face.PIPE;
+        src.armed=true;src.changed();
+        put(net,IRON_INGOT,80);put(net,BIRCH_PLANKS,17);
+        var sink=barrel(pos.east());var any=barrel(pos.above());var pipe=install(pos);
+        var b=port(pipe,Direction.EAST,2).config[0];port(pipe,Direction.UP,2);
+        var a=pipe.ports.get(Direction.WEST);
+        b.filter[1]=1;b.rules[1][0]=sample(IRON_INGOT);
+        run(pipe);check(a.shared && sum(sink)==0 && count(net,IRON_INGOT)==80,"default manual");
+        f.follow=1;src.changed(E);run(pipe);
+        check(sum(sink)==80 && sum(any)==0 && count(net,IRON_INGOT)==0,"station automatic");
+        check(src.port(Direction.EAST).getStackInSlot(0).isEmpty(),"demand not exposed to external pipes");
+        b.rules[1][0]=sample(OAK_PLANKS);b.rules[1][0].sample.match=2;b.rules[1][0].sample.tag="minecraft:planks";
+        pipe.changed();run(pipe);
+        check(sum(sink)==97 && count(net,BIRCH_PLANKS)==0,"physical variants");
+        net.getUnifiedStorage().insert(key(IRON_INGOT),50,false);
+        long total=NetEmcAccessor.getEmc(net),price=total/50;
+        check(price>0,"EMC price");
+        b.rules[1][0]=sample(IRON_INGOT);pipe.changed();run(pipe);
+        check(sum(sink)==97 && NetEmcAccessor.getEmc(net)==total,"no implicit EMC");
+        NetworkData.of(net).setReserve(42*price);f.follow=2;src.changed(E);run(pipe);
+        check(sum(sink)==105 && NetEmcAccessor.getEmc(net)==42*price,"explicit EMC + reserve");
+        f.out=new Face.Rule[Face.SIZE*4];f.out[93]=new Face.Rule(stack(IRON_INGOT,1));
+        f.out[93].keep=15;f.out[93].buy=false;put(net,IRON_INGOT,27);
+        NetworkData.of(net).setReserve(0);src.changed(E);run(pipe);
+        check(count(net,IRON_INGOT)==15 && sum(sink)==117 && NetEmcAccessor.getEmc(net)==42*price,"high slot override");
+        f.follow=0;f.out[93].keep=0;src.changed(E);run(pipe);
+        check(count(net,IRON_INGOT)==0 && sum(sink)+sum(any)==132,"manual high slot");
+        src.armed=false;src.changed();
+        log("shared station demand PASS scope, physical, tag variants, EMC reserve, high slot, manual override");
+    }
     // Real HNN block, not MediaTest's barrel capability. The chamber faces
     // east, the station faces north and the line has seven consecutive pipes.
     static void chamber(){
@@ -162,6 +234,18 @@ public class PipeTest {
         a.config[0].cross=true;e.changed();run(e);
         check(NetEmcAccessor.getEmc(net)==46*(total/90) && count(dst,IRON_INGOT)==PipeConfig.MAX+44L,"explicit cross reserve");
         log("cross default=0 explicit=44 reserve=46");
+        var send=src.faces[E];var receive=end.faces[W];
+        send.follow=2;
+        receive.in=new Face.Rule[Face.SIZE*3];
+        receive.in[66]=new Face.Rule(stack(GOLD_INGOT,1));receive.in[66].physical=true;
+        a.config[0].cross=false;
+        put(net,GOLD_INGOT,63);
+        src.changed(E);end.changed(W);run(e);
+        check(count(dst,GOLD_INGOT)==63 && count(net,GOLD_INGOT)==0,"follow station high input");
+        receive.in[66]=new Face.Rule(stack(IRON_INGOT,1));receive.in[66].physical=true;
+        NetworkData.of(net).setReserve(0);end.changed(W);run(e);
+        check(NetEmcAccessor.getEmc(net)==46*(total/90),"no cross-network EMC through follow");
+        log("shared destination whitelist page 3, default cross-network physical-only PASS");
         end.bind(net);check(b.paused,"station rebind");end.armed=true;b.net=net.getId();b.paused=false;e.changed();
         put(net,IRON_INGOT,128);a.sent[0]=0;run(e);check(a.sent[0]==0,"same net");
         src.armed=false;src.changed();e.changed();
@@ -292,6 +376,8 @@ public class PipeTest {
             level.getChunkAt(POS);level.setChunkForced(0,0,true);
             owner=FakePlayerFactory.getMinecraft(level).getUUID();
             if(Files.exists(Path.of("pipe.id"))){
+                var follow=(PipeEntity)level.getBlockEntity(new BlockPos(5,214,5));
+                check(follow.ports.get(Direction.WEST).config[0].follows(),"demand mode persisted");
                 var start=(PipeEntity)level.getBlockEntity(POS);
                 var linked=(PipeEntity)level.getBlockEntity(POS.south(4));
                 check(linked.ports.get(Direction.WEST).shared && !start.ports.get(Direction.WEST).shared,"shared vs manual restart");
@@ -304,7 +390,7 @@ public class PipeTest {
                 check(port.pending.isEmpty() && src.getItem(0).is(GOLD_INGOT) && sum(src)==9,"retry after restart");
                 log("pipe restart PASS");return true;
             }
-            hitTest();routing();bulk();controls();merge();stationAfterPipe();chamber();
+            hitTest();routing();bulk();controls();merge();stationAfterPipe();chamber();demand();stationDemand();
         }
 
         if(tick==130)setup();

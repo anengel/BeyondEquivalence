@@ -203,7 +203,7 @@ public final class PipePackets {
                         note=share?"已共享物流站对应面":"已恢复独立端口规则";
                     }else if(op==SAVE){
                         approve(p,a);
-                        var cfg=t.getCompound("cfg");check(cfg.sizeInBytes()<=24000,"样品过大");
+                        var cfg=t.getCompound("cfg");check(StationPackets.fits(cfg),"样品过大");
                         var edited=PipeConfig.read(k,cfg,p.registryAccess());
                         if(a.shared && a.station()!=null){
                             var route=a.config[k];

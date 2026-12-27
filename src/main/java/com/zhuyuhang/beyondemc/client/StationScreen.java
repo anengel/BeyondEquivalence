@@ -36,13 +36,19 @@ public final class StationScreen extends Screen {
     private final List<ItemStack> all=new ArrayList<>(),stock=new ArrayList<>(),known=new ArrayList<>(),results=new ArrayList<>();
     private boolean catalogRequested;
     private int nextCatalog;
-    private ItemStack dragging=ItemStack.EMPTY,hover=ItemStack.EMPTY;
+    private ItemStack hover=ItemStack.EMPTY;
+    final SampleInventory inventory;
+    private boolean bag,dock;
+    private int listPage,pages=1,pendingPage=-1;
     private final List<Hit> hits=new ArrayList<>();
     private record Hit(int x,int y,int w,int h,Runnable run){
         boolean has(int a,int b){return a>=x && a<x+w && b>=y && b<y+h;}
     }
     private int mx,my;
-    public StationScreen(long session){super(Component.literal("维度物流站"));this.session=session;}
+    public StationScreen(long session){this(session,new SampleInventory());}
+    StationScreen(long session,SampleInventory inventory){
+        super(Component.literal("维度物流站"));this.session=session;this.inventory=inventory;
+    }
     public static void accept(CompoundTag t){
         var mc=Minecraft.getInstance();
         if(mc.player==null)return;
@@ -53,9 +59,15 @@ public final class StationScreen extends Screen {
     @Override public void renderBackground(GuiGraphics g,int x,int y,float d){}
     @Override protected void init(){
         w=Math.min(426,width-(ModList.get().isLoaded("jei") && width>=418?100:8));
-        h=Math.min(270,height-8);x=(width-w)/2;y=(height-h)/2;
+        dock=height>=360;
+        h=Math.min(270,height-8);x=(width-w)/2;y=(height-panelHeight())/2;
+        inventory.cancel();bag=false;
         fields();
     }
+    int panelHeight(){return h+(dock?82:0);}
+    private int inventoryX(){return page==1?w-183:gridX();}
+    private int inventoryY(){return page==1?91:dock?h+3:149;}
+    private boolean showBag(){return manager && (page==1 || page==0 && (bag || dock));}
     @Override public void tick(){
         if(++age%20==0)request(POLL,new CompoundTag());
     }
@@ -63,6 +75,7 @@ public final class StationScreen extends Screen {
         if(minecraft.player==null)return;
         t.putLong("session",session);t.putInt("op",op);t.putInt("rev",rev);
         if(!t.contains("side"))t.putInt("side",side);
+        if(!t.contains("page"))t.putInt("page",listPage);
         PacketDistributor.sendToServer(new Request(t));
     }
     void update(CompoundTag t){
@@ -85,8 +98,10 @@ public final class StationScreen extends Screen {
         stats=t.getCompound("stats");clip=t.getInt("clip");
         for(int i=0;i<6;i++)modes[i]=t.getInt("dir"+i);
         if(t.contains("face")){
-            waiting=false;confirm=false;
-            if(t.getBoolean("open") || t.getInt("side")!=side){slot=0;output=t.getInt("dir"+t.getInt("side"))!=2;}
+            waiting=false;confirm=false;pendingPage=-1;inventory.cancel();
+            if(t.getBoolean("open") || t.getInt("side")!=side){slot=0;bag=false;output=t.getInt("dir"+t.getInt("side"))!=2;}
+            if(listPage!=t.getInt("page"))slot=0;
+            listPage=t.getInt("page");pages=Math.max(1,t.getInt("pages"));
             side=t.getInt("side");
             f=Face.read(t.getCompound("face"),minecraft.player.registryAccess());
             rev=t.getInt("rev");dirty=false;page=0;note="";fields();
@@ -98,9 +113,23 @@ public final class StationScreen extends Screen {
     }
     private void load(int i){
         if(dirty && i!=side){note="请先保存或撤销当前面";return;}
-        CompoundTag t=new CompoundTag();t.putInt("side",i);waiting=true;request(VIEW,t);
+        CompoundTag t=new CompoundTag();t.putInt("side",i);t.putInt("page",i==side?listPage:0);
+        waiting=true;request(VIEW,t);
     }
-    private void dirty(){dirty=true;note="";confirm=false;}
+    private void flip(int delta){
+        int next=listPage+delta;
+        boolean extendsList=dirty && listPage==pages && (Arrays.stream(f.out).anyMatch(Objects::nonNull)
+                || Arrays.stream(f.in).anyMatch(Objects::nonNull));
+        if(next<0 || next>=pages && (!manager || next>pages && !extendsList)){
+            note=next<0?"已是第一页":"请先在当前空白页添加样品";return;
+        }
+        if(dirty){
+            if(pendingPage!=next){pendingPage=next;note="再次点击保存并翻页，或点撤销放弃修改";return;}
+            save(next);return;
+        }
+        var t=new CompoundTag();t.putInt("page",next);waiting=true;request(VIEW,t);
+    }
+    private void dirty(){dirty=true;note="";confirm=false;pendingPage=-1;}
     private Rule[] rules(){return output?f.out:f.in;}
     private Rule current(){return rules()[slot];}
     private int editX(){return w-118;}
@@ -116,7 +145,7 @@ public final class StationScreen extends Screen {
     private void fields(){
         clearWidgets();setFocused(null);
         if(page==1){box(9,51,w-18,query,false,s->{query=s;find();});return;}
-        if(!manager)return;
+        if(!manager || bag && page==0)return;
         if(page==3){
             var c=f.channels[medium];
             box(80,74,90,""+c.rate,true,s->{c.rate=Integer.parseInt(s);dirty();});
@@ -143,6 +172,12 @@ public final class StationScreen extends Screen {
     }
     private void choose(int idx,ItemStack sample){
         if(!manager || sample.isEmpty() || waiting)return;
+        if(idx<0){note="本页已满，请翻页或拖到指定槽位";return;}
+        if(output)for(int i=0;i<SIZE;i++){
+            if(f.out[i]!=null && f.out[i].matches(sample)){
+                slot=i;page=0;note="已选中相同的送料规则";fields();return;
+            }
+        }
         slot=idx;rules()[idx]=new Rule(sample);dirty();page=0;fields();
     }
     public void ghost(int idx,ItemStack stack){choose(idx<0?slot:idx,stack);}
@@ -151,7 +186,8 @@ public final class StationScreen extends Screen {
         if(page!=0 || col<0 || col>=171 || row<0 || row>=57)return -1;
         return row/19*9+col/19;
     }
-    private void save(){
+    private void save(){save(listPage);}
+    private void save(int next){
         for(var c:f.channels){
             if(c.rate<1 || c.rate>ResourceChannel.LIMIT){note=MEDIA[c.kind]+"速率须在 1 至 21 亿之间";return;}
             if(c.kind!=1 && (c.direction&1)!=0 && c.out.isEmpty()){note="请选择送出的"+MEDIA[c.kind];return;}
@@ -161,8 +197,8 @@ public final class StationScreen extends Screen {
         for(var r:f.out)if(r!=null && r.target>0 && r.low>r.target){note="触发线不能超过目标";return;}
         if(minecraft.player==null)return;
         var data=f.save(minecraft.player.registryAccess());
-        if(data.sizeInBytes()>28000){note="样品组件过大，请减少复杂样品";return;}
-        var t=new CompoundTag();t.put("face",data);waiting=true;request(SAVE,t);
+        if(!fits(data)){note="本页组件过大，请把复杂样品分到其他页";return;}
+        var t=new CompoundTag();t.put("face",data);t.putInt("next",next);waiting=true;request(SAVE,t);
     }
     private void startPicker(){
         page=1;note="";
@@ -208,9 +244,11 @@ public final class StationScreen extends Screen {
     @Override public void render(GuiGraphics g,int px,int py,float delta){
         mx=px-x;my=py-y;hits.clear();tip="";hover=ItemStack.EMPTY;
         fill(g,-x,-y,width,height,0xb0051017);
-        fill(g,-1,-1,w+2,h+2,LINE);fill(g,0,0,w,h,INK);fill(g,0,0,w,23,BG);
-        label(g,(pipeSide==side?(shared?"管站共享":"管道接入")+" · "+SIDES[side]+"面":"维度物流站")+"  /  "+(net<0?"未绑定":"网络 "+net),9,8,w-195,SEA);
+        int panel=page==0 && dock?panelHeight():h;
+        fill(g,-1,-1,w+2,panel+2,LINE);fill(g,0,0,w,panel,INK);fill(g,0,0,w,23,BG);
+        label(g,(pipeSide==side?(shared?"管站共享":"管道接入")+" · "+SIDES[side]+"面":"维度物流站")+"  /  "+(net<0?"未绑定":"网络 "+net),9,8,w-(pipeSide==side?244:195),SEA);
         if(page==0){
+            if(pipeSide==side)btn(g,w-233,4,46,"管道",false,"管道设置 · 通道、优先级、限速及跨网 EMC",()->action(ROUTING,false));
             btn(g,w-184,4,46,"资源",Arrays.stream(f.channels).anyMatch(c->c.direction!=0),
                     "流体、FE 和 Mekanism 化学品",()->resources(medium));
             if(manager){
@@ -220,9 +258,13 @@ public final class StationScreen extends Screen {
         }
         btn(g,w-25,4,19,"×",false,"关闭",this::onClose);
         if(page==1)picker(g);else if(page==2)supply(g);else if(page==3)resourcePanel(g);else if(page==4)resourcePicker(g);else main(g);
+        if(showBag()){
+            var sample=inventory.render(g,x+inventoryX(),y+inventoryY(),px,py);
+            if(!sample.isEmpty())hover=sample;
+        }
         super.render(g,px,py,delta);
-        if(!dragging.isEmpty())g.renderItem(dragging,px-8,py-8);
-        else if(!hover.isEmpty())g.renderTooltip(font,hover,px,py);
+        if(inventory.cursor(g,px,py))return;
+        if(!hover.isEmpty())g.renderTooltip(font,hover,px,py);
         else if(!tip.isEmpty())g.renderTooltip(font,Component.literal(tip),px,py);
     }
     private void action(int op,boolean all){
@@ -230,6 +272,12 @@ public final class StationScreen extends Screen {
         var t=new CompoundTag();t.putBoolean("all",all);t.putInt("turn",turn);
         if(op==COPY || op==PASTE)confirm=false;
         request(op,t);
+    }
+    private void navigation(GuiGraphics g,int left,int top){
+        btn(g,left,top,20,"<",false,"上一页",()->flip(-1));
+        label(g,(listPage+1)+"/"+Math.max(pages,listPage+1),left+24,top+4,44,SEA);
+        boolean last=listPage+1>=pages;
+        btn(g,left+69,top,20,last && manager?"+":">",false,"下一页 · 末页后可继续添加",()->flip(1));
     }
     private void main(GuiGraphics g){
         int step=(w-12)/6;
@@ -252,13 +300,26 @@ public final class StationScreen extends Screen {
         edit(g,6+3*col,46,col-2,"收 · "+FILTER[f.filter],"收回过滤方式，送料项永不回收",()->f.filter=(f.filter+1)%3);
         int l=editX();
         fill(g,l,66,115,h-113,BG);
-        btn(g,7,66,47,"送出",output,"从网络到机器",()->{output=true;slot=0;fields();});
-        btn(g,57,66,47,"收回",!output,"从机器到网络",()->{output=false;slot=0;fields();});
-        if(manager)btn(g,108,66,l-115,"搜索物品",false,"搜索 / 点击背包 / 拖入 JEI",this::startPicker);
+        int tab=(l-12)/(manager && !dock?4:3);
+        btn(g,7,66,tab-2,"送出",output,"从网络到机器",()->{output=true;slot=0;fields();});
+        btn(g,7+tab,66,tab-2,"收回",!output,"从机器到网络",()->{output=false;slot=0;fields();});
+        if(manager)btn(g,7+tab*2,66,tab-2,"搜索",false,"搜索物品或从 JEI 拖入",this::startPicker);
+        if(manager && !dock)btn(g,7+tab*3,66,tab-2,bag?"返回":"背包",bag,"拖入样品，点击自动填空",()->{bag=!bag;fields();});
         for(int i=0;i<SIZE;i++){
             var r=rules()[i];int a=gridX()+i%9*19,b=87+i/9*19;
             icon(g,a,b,r==null?ItemStack.EMPTY:r.item,i==slot);
             if(r!=null && r.priority)fill(g,a+1,b+1,4,3,AMBER);
+        }
+        if(bag){
+            label(g,"背包取样",l+6,73,104,SEA);
+            label(g,"拖到左侧名单",l+6,93,104,WHITE);
+            label(g,"单击填入空位",l+6,109,104,DIM);
+            label(g,"不会消耗物品",l+6,125,104,DIM);
+            btn(g,l+5,144,106,"返回设置",true,"",()->{bag=false;fields();});
+            if(manager)btn(g,l+5,164,106,dirty?"保存 *":"保存",true,"保存当前面",this::save);
+            navigation(g,l+5,183);
+            label(g,note,l+5,206,105,AMBER);
+            return;
         }
         var r=current();
         label(g,r==null?"选择物品规则":CraftScreen.name(r.item),l+6,72,104,SEA);
@@ -285,12 +346,23 @@ public final class StationScreen extends Screen {
             label(g,"JEI 可直接拖入",l+7,126,102,DIM);label(g,"补到 0 持续送",l+7,145,102,AMBER);
         }
         var stat=stats.getCompound(""+side);
-        boolean compact=pipeSide==side && h<250;
-        if(!compact)label(g,"物品 送 "+stat.getLong("out")+"/秒  收 "+stat.getLong("in")+"/秒",8,151,l-14,WHITE);
-        if(pipeSide==side){
-            int top=compact?146:166;
-            btn(g,8,top,74,"管道设置",false,"通道、优先级、管道限速及跨网 EMC",()->action(ROUTING,false));
-            label(g,shared?"本面规则与管道共享":"管道有独立规则",87,top+4,l-90,shared?SEA:AMBER);
+        navigation(g,7,147);
+        if(output)btn(g,99,147,l-105,new String[]{"手动名单","跟随·实物","跟随+EMC"}[f.follow],f.follow!=0,
+                "点击切换 · 跟随同色送入白名单，保留网留底和仅实物限制",()->{
+                    if(manager){
+                        f.follow=(f.follow+1)%3;dirty();
+                        note=switch(f.follow){
+                            case 1->"跟随同色送入白名单，仅供实物，无需逐项添加";
+                            case 2->"跟随白名单，允许用保底以上的 EMC 补缺";
+                            default->"仅供手动名单中的物品";
+                        };
+                    }
+                });
+        if(h>=250)label(g,"物品 送 "+stat.getLong("out")+"/秒  收 "+stat.getLong("in")+"/秒",8,171,l-14,WHITE);
+        if(dock && manager){
+            label(g,"背包取样",l+6,h+14,104,SEA);
+            label(g,"拖到指定槽位",l+6,h+32,104,WHITE);
+            label(g,"单击填入空位",l+6,h+48,104,DIM);
         }
         label(g,"面限速",8,h-60,46,DIM);label(g,"脉冲",112,h-60,37,DIM);
         if(!manager){
@@ -405,10 +477,10 @@ public final class StationScreen extends Screen {
         return id!=null && names.containsKey(id)?id:null;
     }
     private void supplyRequest(int n){
-        var t=new CompoundTag();t.putInt("index",slot);t.putInt("amount",n);
+        var t=new CompoundTag();t.putInt("index",listPage*SIZE+slot);t.putInt("amount",n);
         t.putInt("low",line==0?n:line);request(SUPPLY,t);
     }
-    private void back(){page=0;note="";dragging=ItemStack.EMPTY;fields();}
+    private void back(){page=0;note="";inventory.cancel();fields();}
     private void supply(GuiGraphics g){
         label(g,"全网常备  /  "+CraftScreen.name(current().item),10,37,w-20,SEA);
         label(g,"自动合成后存回网络，已有规则不会被覆盖",10,57,w-20,DIM);
@@ -437,36 +509,24 @@ public final class StationScreen extends Screen {
             hits.add(new Hit(8,top,left-16,19,()->choose(slot,stack)));
         }
         label(g,"背包 · 点击取样或拖到下方",left,77,176,DIM);
-        if(minecraft.player!=null)for(int i=0;i<36;i++){
-            var item=minecraft.player.getInventory().items.get((i+9)%36);
-            icon(g,left+i%9*19,91+i/9*19,item,false);
-        }
         for(int i=0;i<SIZE;i++){
             var r=rules()[i];
             icon(g,left+i%9*19,171+i/9*19,r==null?ItemStack.EMPTY:r.item,i==slot);
         }
         label(g,"匹配 "+results.size()+" 项 · 滚轮翻页",8,h-17,left-12,DIM);
     }
-    private int inventoryCell(int top,int rows,int px,int py){
-        int l=px-w+183,t=py-top;
-        return l<0 || l>=171 || t<0 || t>=rows*19?-1:t/19*9+l/19;
-    }
     @Override public boolean mouseClicked(double px,double py,int b){
         if(waiting)return true;
         int u=(int)px-x,v=(int)py-y;
+        if(b==0 && showBag() && inventory.press(u-inventoryX(),v-inventoryY()))return true;
         if(page==1 && b==0){
-            int from=inventoryCell(91,4,u,v);
-            if(from>=0 && minecraft.player!=null){
-                dragging=minecraft.player.getInventory().items.get((from+9)%36).copy();
-                return true;
-            }
-            int to=inventoryCell(171,3,u,v);
+            int to=SampleInventory.cell(u-inventoryX(),v-171,3);
             if(to>=0){slot=to;return true;}
         }
         int i=cell(u,v);
         if(i>=0){
             if(b==1 && manager){rules()[i]=null;dirty();}
-            else if(b==0 && slot==i && current()==null && manager){startPicker();return true;}
+            else if(b==0 && !bag && slot==i && current()==null && manager){startPicker();return true;}
             slot=i;fields();return true;
         }
         if(b==0)for(var hit:hits.reversed())if(hit.has(u,v)){
@@ -475,11 +535,10 @@ public final class StationScreen extends Screen {
         return super.mouseClicked(px,py,b);
     }
     @Override public boolean mouseReleased(double px,double py,int b){
-        if(!dragging.isEmpty()){
-            int to=inventoryCell(171,3,(int)px-x,(int)py-y);
-            if(to>=0 || inventoryCell(91,4,(int)px-x,(int)py-y)>=0)choose(to>=0?to:slot,dragging);
-            dragging=ItemStack.EMPTY;return true;
-        }
+        int u=(int)px-x,v=(int)py-y;
+        if(b==0 && showBag() && inventory.release(u-inventoryX(),v-inventoryY(),
+                page==1?SampleInventory.cell(u-inventoryX(),v-171,3):cell(u,v),
+                (i,s)->choose(i<0?SampleInventory.next(rules(),slot):i,s)))return true;
         return super.mouseReleased(px,py,b);
     }
     @Override public boolean mouseScrolled(double px,double py,double dx,double dy){
@@ -491,6 +550,7 @@ public final class StationScreen extends Screen {
         offset=Math.clamp(offset+(dy<0?3:-3),0,Math.max(0,results.size()-(h-97)/20));return true;
     }
     @Override public boolean keyPressed(int key,int scan,int mods){
+        if(key==256 && bag && page==0){bag=false;inventory.cancel();fields();return true;}
         if(key==256 && page==4){resources(medium);return true;}
         if(key==257 && page==4 && !matches.isEmpty()){setResource(sending,matches.get(resourceOffset));return true;}
         if(key==256 && page!=0){back();return true;}

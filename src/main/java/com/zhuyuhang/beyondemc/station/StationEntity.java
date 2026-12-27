@@ -36,9 +36,9 @@ public final class StationEntity extends BlockEntity {
     boolean raw;
     private static final class State {
         long send,receive,lastSend,lastReceive;
-        int sendPulse,receivePulse,idle,skip,rule,source,prioritySource,destination;
+        int sendPulse,receivePulse,idle,skip,rule,highRule,source,prioritySource,destination;
         boolean powered;
-        boolean[] filling=new boolean[SIZE];
+        BitSet filling=new BitSet();
         String reason="等待";
     }
 
@@ -72,6 +72,7 @@ public final class StationEntity extends BlockEntity {
         for(int i=0;i<6;i++){
             if(edited>=0 && edited!=i)continue;
             faces[i].refresh();
+            faces[i].index();
             boolean powered=states[i].powered;
             states[i]=new State();
             states[i].powered=powered;
@@ -113,9 +114,7 @@ public final class StationEntity extends BlockEntity {
             t.putBoolean("powered"+i,state.powered);
             t.putInt("pulseOut"+i,state.sendPulse);
             t.putInt("pulseIn"+i,state.receivePulse);
-            int mask=0;
-            for(int j=0;j<SIZE;j++)if(state.filling[j])mask|=1<<j;
-            t.putInt("filling"+i,mask);
+            t.putLongArray("fillingBits"+i,state.filling.toLongArray());
         }
     }
     @Override protected void loadAdditional(CompoundTag t,HolderLookup.Provider access){
@@ -136,8 +135,8 @@ public final class StationEntity extends BlockEntity {
             state.powered=t.getBoolean("powered"+i);
             state.sendPulse=t.getInt("pulseOut"+i);
             state.receivePulse=t.getInt("pulseIn"+i);
-            int mask=t.getInt("filling"+i);
-            for(int j=0;j<SIZE;j++)state.filling[j]=(mask&(1<<j))!=0;
+            state.filling=BitSet.valueOf(t.contains("fillingBits"+i)?t.getLongArray("fillingBits"+i)
+                    :new long[]{Integer.toUnsignedLong(t.getInt("filling"+i))});
         }
     }
     @Override public CompoundTag getUpdateTag(HolderLookup.Provider access){
@@ -244,10 +243,10 @@ public final class StationEntity extends BlockEntity {
     private final class Port implements IItemHandler {
         final int side;
         Port(int side){this.side=side;}
-        public int getSlots(){return SIZE+1;}
+        public int getSlots(){return faces[side].out.length+1;}
         public int getSlotLimit(int slot){return 64;}
         public boolean isItemValid(int slot,ItemStack stack){
-            return slot==SIZE && available(side) && faces[side].receiver(stack)!=null;
+            return slot==faces[side].out.length && available(side) && faces[side].receiver(stack)!=null;
         }
         public ItemStack getStackInSlot(int slot){return extractItem(slot,64,true);}
         public ItemStack insertItem(int slot,ItemStack stack,boolean simulate){
@@ -264,7 +263,7 @@ public final class StationEntity extends BlockEntity {
             }finally{busy=false;}
         }
         public ItemStack extractItem(int slot,int amount,boolean simulate){
-            if(slot<0 || slot>=SIZE || amount<=0 || !available(side))return ItemStack.EMPTY;
+            if(slot<0 || slot>=faces[side].out.length || amount<=0 || !available(side))return ItemStack.EMPTY;
             var rule=faces[side].out[slot];
             if(rule==null)return ItemStack.EMPTY;
             int want=allowed(side,true,Math.min(amount,rule.item.getMaxStackSize()));
@@ -350,53 +349,62 @@ public final class StationEntity extends BlockEntity {
         return n;
     }
     private int send(DimensionsNet net,Face f,State s,IItemHandler h,int limit){
-        int total=0,checks=0,slots=h.getSlots(),start=s.rule;
+        int total=0,checks=0,slots=h.getSlots();
+        if(f.sendSlots==null)f.index();
         s.reason="未设送料";
-        for(boolean high:new boolean[]{true,false})for(int k=0;k<SIZE;k++){
-            int idx=(start+k)%SIZE;
-            Rule r=f.out[idx];if(r==null || r.priority!=high)continue;
-            int remaining=limit-total,deficit=0;
-            if(r.target>0){
-                long now=count(h,r);
-                boolean before=s.filling[idx];
-                if(now>=r.target)s.filling[idx]=false;
-                if(now<(r.low==0?r.target:r.low))s.filling[idx]=true;
-                if(before!=s.filling[idx])setChanged();
-                if(!s.filling[idx]){s.reason="库存充足";continue;}
-                deficit=r.target-(int)now;
-                remaining=Math.min(remaining,deficit);
-            }
-            int misses=0,available=0;
-            while(remaining>0 && misses<slots && checks++<Math.min(2048,256+limit/16)){
-                if(available==0)available=Transfer.offer(net,r,Math.min(remaining,r.item.getMaxStackSize()),true,null,0,this);
-                int n=available;
-                if(n==0){
-                    s.reason=r.buy && NetEmcAccessor.getEmc(net)<=NetworkData.of(net).reserve()?"余额触及保底":"库存不足或禁止兑换";
-                    break;
+        for(boolean high:new boolean[]{true,false}){
+            var indices=high?f.highSlots:f.normalSlots;
+            int start=high?s.highRule:s.rule;
+            // Rotate even past out-of-stock and already-full targets.
+            for(int k=0;k<Math.min(128,indices.length);k++){
+                int cursor=(start+k)%indices.length;
+                if(high)s.highRule=cursor+1;else s.rule=cursor+1;
+                int idx=indices[cursor];
+                Rule r=f.out[idx];
+                int remaining=limit-total,deficit=0;
+                if(r.target>0){
+                    long now=count(h,r);
+                    boolean before=s.filling.get(idx);
+                    if(now>=r.target)s.filling.clear(idx);
+                    if(now<(r.low==0?r.target:r.low))s.filling.set(idx);
+                    if(before!=s.filling.get(idx))setChanged();
+                    if(!s.filling.get(idx)){s.reason="库存充足";continue;}
+                    deficit=r.target-(int)now;
+                    remaining=Math.min(remaining,deficit);
                 }
-                int j=Math.floorMod(s.destination++,slots);
-                var offered=r.item.copyWithCount(n);
-                int accepted=n-Math.clamp(h.insertItem(j,offered,true).getCount(),0,n);
-                if(accepted<=0){s.reason="对方已满或拒收";misses++;continue;}
-                int moved=Transfer.offer(net,r,accepted,false,h,j,this);
-                if(moved==0){s.reason="对方拒收";break;}
-                available=0;remaining-=moved;total+=moved;misses=0;s.rule=(idx+1)%SIZE;
-                if(r.target>0 && (deficit-=moved)==0){
-                    // Clear the latch immediately. The machine may consume one item
-                    // before we get to observe the full target on the next tick.
-                    s.filling[idx]=false;
-                    setChanged();
+                int misses=0,available=0;
+                while(remaining>0 && misses<slots && checks++<Math.min(2048,256+limit/16)){
+                    if(available==0)available=Transfer.offer(net,r,Math.min(remaining,r.item.getMaxStackSize()),true,null,0,this);
+                    int n=available;
+                    if(n==0){
+                        s.reason=r.buy && NetEmcAccessor.getEmc(net)<=NetworkData.of(net).reserve()?"余额触及保底":"库存不足或禁止兑换";
+                        break;
+                    }
+                    int j=Math.floorMod(s.destination++,slots);
+                    var offered=r.item.copyWithCount(n);
+                    int accepted=n-Math.clamp(h.insertItem(j,offered,true).getCount(),0,n);
+                    if(accepted<=0){s.reason="对方已满或拒收";misses++;continue;}
+                    int moved=Transfer.offer(net,r,accepted,false,h,j,this);
+                    if(moved==0){s.reason="对方拒收";break;}
+                    available=0;remaining-=moved;total+=moved;misses=0;
+                    if(r.target>0 && (deficit-=moved)==0){
+                        // Clear the latch immediately. The machine may consume one item
+                        // before we get to observe the full target on the next tick.
+                        s.filling.clear(idx);
+                        setChanged();
+                    }
+                    if(total>=limit || !clear())return total;
                 }
-                if(total>=limit || !clear())return total;
+                if(checks>=Math.min(2048,256+limit/16))return total;
+                if(!clear())return total;
             }
-            if(checks>=Math.min(2048,256+limit/16)){s.rule=(idx+1)%SIZE;return total;}
-            if(!clear())return total;
         }
         return total;
     }
     private int collect(DimensionsNet net,Face f,State s,IItemHandler h,int limit){
         int total=0,slots=h.getSlots();
-        boolean prioritize=Arrays.stream(f.in).anyMatch(r->r!=null && r.priority);
+        if(f.receiveSlots==null)f.index();
+        boolean prioritize=f.prioritized;
         if(f.direction==RECEIVE)s.reason="无匹配物品";
         // A keep rule needs one count per transfer pass, not one full scan per stack.
         Map<Rule,Long> counts=null;

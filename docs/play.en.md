@@ -53,6 +53,12 @@ Craft the station with a Beyond Dimensions network interface above a comparator,
 
 ![East face with a source floor and a refill threshold](images/station.png)
 
+**Inventory samples in 0.9.2.** Select a direction. Drag an item from your inventory or hotbar to a filter slot, or click it to find a free slot starting at the selection. On smaller screens, click 背包 to show your inventory. Release outside the grid to cancel. Sampling preserves components and leaves the original stack untouched. Return to settings (返回设置) and save.
+
+![A station taking a named paper sample and an apple from the inventory](images/station-bag.png)
+
+Station faces can now add pages of 27 samples in each direction. Click **+** to extend the list. When prompted, click again to save and change pages. All pages are active together. Existing rules appear on the first page. Split unusually large item data across pages if prompted. When you break a station, large templates stay in the world and the drop carries a reference. Place it in the same save to recover those rules. Verify the binding and enable the station again.
+
 **Adjacent chest.** Choose the face pointing to the chest, output (送出), active transfer (主动搬运) and a hopper sample. Select physical only (仅实物). Leave the network floor at 0, set the trigger to 4 and the target to 8. Save and enable the station. Taking five from a full chest should trigger delivery of five. The screenshot instead shows iron with a floor of 100, a target of 64 and a trigger of 16.
 
 **Remote chest.** Craft 16 pipes with redstone dust in the center, glass above and below, and iron ingots on the left and right. A wrench uses two ingots with a gap between them and a stick directly below that gap.
@@ -64,6 +70,14 @@ Craft the station with a Beyond Dimensions network interface above a comparator,
 **Existing lines** keep their previous settings. Click the station arm, choose Share (共享) and confirm to use the station face for direction, filters and redstone across all four resource types. Pipe settings (管道设置) still control color, priority, throughput and cross-network EMC. Switching back to independent mode (改独立) restores the original port rules.
 
 ![Pipe source port showing the sample grid and source floor](images/pipe.png)
+
+**Follow insertion whitelists in 0.9.2.** On the destination ports, choose item insertion (送入), open 送入规则 and select 白名单. Drag iron into one machine's list and gold into the other. Choose the same channel color at the source and both machines.
+
+* For a source chest, set 抽取规则 to 跟随送入. A shared station uses its output face instead. Enable pipe access, then switch 手动名单 to 跟随·实物 for physical stock. An independent station port needs both settings to supply items outside its manual station list.
+* Save each endpoint. The source now follows the connected whitelists. Changing or removing a destination changes demand automatically. Unfiltered ports, exclusion lists and other colors do not create demand. Manual source floors still apply.
+* Choose 跟随+EMC on the station to permit EMC fallback. Physical-only overrides, permissions, the network reserve and the cross-network switch still apply. Active station transfers and third-party pipes continue to use manual samples.
+
+![Using the pipe inventory drawer to set item filters](images/pipe-bag.png)
 
 Use the wrench on a pipe arm to disconnect or on the center face to reconnect. Routes only use loaded chunks. Reconfirm replaced machines or rebound stations. Station lines require relevant network management rights as well as pipe access. Two stations on the same network cannot transfer to each other. Cross-network transfers default to physical stock only.
 

@@ -120,20 +120,21 @@ final class PipeFlow {
             var p=a.port;
             var list=new ArrayList<PipeAccess>();
             for(var b:targets)if(!p.pos.equals(b.port.pos) && a.config.color==b.config.color &&
+                    (!a.follows() || b.whitelist()) &&
                     (a.station==null || b.station==null || a.station.network!=b.station.network))list.add(b);
             if(list.isEmpty())continue;
+            // Build the source cursor in stable port order before rotating receivers.
+            int slots=a.sourceSlots(list);
+            if(slots==0)continue;
             if(g.line.route==0)Collections.rotate(list,-Math.floorMod(turn[k],list.size()));
             if(g.line.route==1)list.sort(Comparator.comparingInt(b->distance(p,b.port)));
             list.sort(Comparator.comparingInt(b->-b.config.priority));
             Set<Port> shown=null;
             int misses=0;
-            while(a.remaining>0 && misses<a.slots && limit>0){
+            while(a.remaining>0 && misses<slots && limit>0){
                 if(--operations<0 || p.pipe.graph.dirty || !p.pending.isEmpty())break;
-                int slot=Math.floorMod(p.cursor[k]++,a.slots);
+                int slot=Math.floorMod(p.cursor[k]++,slots);
                 misses++;
-                if(a.station!=null && k==0 && (slot>=Face.SIZE || a.station.faces[a.side].out[slot]==null)){
-                    operations++;continue;
-                }
                 var row=a.at(slot);
                 if(row==null || row.amount()<=0)continue;
                 var key=row.key();var source=a.rule(0,key);

@@ -23,6 +23,7 @@ final class PipeAccess {
     final IItemHandler items;
     final IStackHandlerWrapper<Object> media;
     final int slots;
+    private PipeDemand demand;
     private Map<PipeConfig.Entry,Long> counts;
     int remaining;
     static final ResourceChannel[] ADAPTERS={null,new ResourceChannel(0),new ResourceChannel(1),new ResourceChannel(2)};
@@ -38,17 +39,46 @@ final class PipeAccess {
         remaining=p.shared?Math.min(cap,rate):config.signal==3?Math.min(cap,p.pulse[k]):config.mode==2?cap:Math.min(cap,rate);
     }
     PipeConfig.Entry rule(int direction,IStackKey<?> key){
+        if(follows() && port.mode(0)==3){
+            // Separate inbound and outbound resources even if two ports follow each other.
+            if(direction==0 && acceptsInput(key))return null;
+            if(direction==1 && !whitelist())return null;
+        }
         // The station's own handler checks the exact stack and excludes its
         // outputs on input. An extra "match all" pipe filter would block duplex.
         if(port.shared)return PipeConfig.ANY;
-        if(direction==1 && config.mode==3 && config.match(0,key)!=null)return null;
+        if(direction==1 && config.mode==3 && !config.follows() && config.match(0,key)!=null)return null;
         return config.match(direction,key);
+    }
+    boolean follows(){
+        return kind==0 && (port.shared?port.face().follow!=0:config.follows());
+    }
+    boolean whitelist(){
+        return kind==0 && (!port.shared && config.filter[1]==1 ||
+                station!=null && port.face().filter==0);
+    }
+    private boolean acceptsInput(IStackKey<?> key){
+        return whitelist() && (port.shared || config.match(1,key)!=null)
+                && (station==null || port.face().receiver((ItemStack)key.getReadOnlyStack())!=null);
+    }
+    int sourceSlots(List<PipeAccess> targets){
+        if(kind!=0 || station==null)return slots;
+        if(!station.available(side) || station.allowed(side,true,1)==0)return 0;
+        var face=port.face();
+        if(follows() && face.follow!=0){
+            demand=new PipeDemand(station,targets);
+            return demand.size();
+        }
+        if(face.sendSlots==null)face.index();
+        return face.sendSlots.length;
     }
     KeyAmount at(int i){
         if(kind==0){
             if(station!=null){
-                if(i>=Face.SIZE || !station.available(side))return null;
-                var r=station.faces[side].out[i];
+                if(!station.available(side))return null;
+                if(demand!=null)return demand.at(i);
+                var f=station.faces[side];
+                var r=f.out[f.sendSlots[i]];
                 return r==null?null:new KeyAmount(new ItemStackKey(r.item),PipeConfig.MAX);
             }
             var s=items.getStackInSlot(i);
@@ -106,19 +136,20 @@ final class PipeAccess {
         }
         return 0;
     }
-    int stationSend(int i,PipeAccess dest,int max,int keep){
-        if(i>=Face.SIZE || !station.available(side))return 0;
-        var r=station.faces[side].out[i];var net=station.network();
-        if(r==null || net==null)return 0;
-        var rule=new Face.Rule(r.item);
-        rule.buy=r.buy && (dest.station==null || config.cross);
-        rule.keep=Math.max(keep,r.keep);
+    int stationSend(ItemStack item,PipeAccess dest,int max,int keep){
+        if(!station.available(side))return 0;
+        var face=station.faces[side];
+        var r=face.sender(item);var net=station.network();
+        if(net==null || r==null && demand==null)return 0;
+        var rule=new Face.Rule(item);
+        rule.buy=(demand==null || face.follow==2) && (r==null || r.buy) && (dest.station==null || config.cross);
+        rule.keep=Math.max(keep,r==null?0:r.keep);
         int limit=station.allowed(side,true,max);
         if(limit<=0)return 0;
         station.busy=true;
         try{
             int n=Transfer.offer(net,rule,limit,true,null,0,station);
-            var key=new ItemStackKey(r.item);
+            var key=new ItemStackKey(item);
             n=dest.accept(key,n,true);
             if(n==0 || port.pipe.graph.dirty)return 0;
             int sent=Transfer.deliver(net,rule,n,station,stack->dest.accept(key,stack.getCount(),false));
@@ -131,7 +162,7 @@ final class PipeAccess {
         if(kind==0){
             var s=(ItemStack)key.getReadOnlyStack();
             if(station==null || dest.station==null || s.has(BDDataComponents.ISTACK_SLOTS))n=Math.min(n,s.getMaxStackSize());
-            if(station!=null)return stationSend(i,dest,n,keep);
+            if(station!=null)return stationSend(s,dest,n,keep);
             var preview=items.extractItem(i,n,true);
             if(!ItemStack.isSameItemSameComponents(preview,s))return 0;
             n=Math.min(n,preview.getCount());

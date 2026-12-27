@@ -11,6 +11,7 @@ import net.minecraft.resources.ResourceLocation;
 /** One medium at one machine face. Direction 1 draws from the machine, 2 supplies it. */
 public final class PipeConfig {
     public static final int MAX=2_100_000_000;
+    public static final int FOLLOW=3;
     public static final int[] DEFAULT={1024,16000,1000000,16000};
     public static final String[] MEDIA={"物品","流体","能量 FE","化学品"};
     public final int kind;
@@ -38,6 +39,7 @@ public final class PipeConfig {
         for(var e:rules[side])if(e!=null && e.matches(kind,key))return filter[side]==2?null:e;
         return filter[side]==1?null:ANY;
     }
+    public boolean follows(){return filter[0]==FOLLOW;}
     public CompoundTag save(HolderLookup.Provider a){
         var t=new CompoundTag();
         t.putInt("mode",mode);t.putInt("color",color);t.putInt("signal",signal);
@@ -68,7 +70,7 @@ public final class PipeConfig {
         c.signal=value(t,"signal",3);c.priority=value(t,"priority",99);
         c.rate=value(t,"rate",MAX);c.cross=t.getBoolean("cross");
         if(c.rate==0)throw new IllegalArgumentException("每刻速率至少为 1");
-        for(int i=0;i<2;i++)c.filter[i]=kind==2?0:value(t,"filter"+i,2);
+        for(int i=0;i<2;i++)c.filter[i]=kind==2?0:value(t,"filter"+i,i==0 && kind==0?FOLLOW:2);
         for(var row:t.getList("rules",10)){
             var r=(CompoundTag)row;
             int n=value(r,"slot",53),i=n/27,j=n%27;

@@ -61,10 +61,11 @@ public final class Station extends Block implements EntityBlock {
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
     @Override public void setPlacedBy(Level level,BlockPos pos,BlockState state,LivingEntity entity,ItemStack stack){
-        if(level.isClientSide || !(level.getBlockEntity(pos) instanceof StationEntity station))return;
-        var data=stack.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag();
-        if(data.contains("templates"))station.restoreTemplates(data,level.registryAccess());
-        if(entity instanceof Player player && level instanceof ServerLevel server){
+        if(!(level instanceof ServerLevel server) || !(level.getBlockEntity(pos) instanceof StationEntity station))return;
+        var data=StationTemplates.resolve(server,stack.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag());
+        if(data!=null && data.contains("templates"))station.restoreTemplates(data,level.registryAccess());
+        if(entity instanceof Player player){
+            if(data==null)player.displayClientMessage(net.minecraft.network.chat.Component.literal("此存档没有对应的物流站名单，请重新配置"),true);
             station.bind(DimensionsNet.getNetFromPlayer(player));
             for(var side:StationEntity.SIDES){
                 var neighbor=pos.relative(side);
@@ -77,7 +78,7 @@ public final class Station extends Block implements EntityBlock {
         var drop=new ItemStack(ITEM.get());
         if(builder.getOptionalParameter(LootContextParams.BLOCK_ENTITY) instanceof StationEntity be){
             var t=be.templates(builder.getLevel().registryAccess());
-            if(be.configured())drop.set(DataComponents.CUSTOM_DATA,CustomData.of(t));
+            if(be.configured())drop.set(DataComponents.CUSTOM_DATA,CustomData.of(StationTemplates.pack(builder.getLevel(),t)));
         }
         return List.of(drop);
     }
